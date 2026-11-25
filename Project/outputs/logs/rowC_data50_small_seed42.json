@@ -1,0 +1,118 @@
+{
+  "row": "C",
+  "method": "CosineDistillation_DINO_ViTS16",
+  "variant": "small",
+  "seed": 42,
+  "num_unlabeled": 10800,
+  "epochs": 20,
+  "batch_size": 128,
+  "steps_per_epoch": 84,
+  "total_steps": 1680,
+  "total_seconds": 918.52,
+  "teacher_forward_seconds": 637.65,
+  "student_only_seconds": 280.88,
+  "gpu_hours": 0.25514,
+  "teacher_gpu_hours": 0.17712,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 0.29947,
+      "seconds": 46.02
+    },
+    {
+      "epoch": 2,
+      "loss": 0.22058,
+      "seconds": 45.96
+    },
+    {
+      "epoch": 3,
+      "loss": 0.18672,
+      "seconds": 45.99
+    },
+    {
+      "epoch": 4,
+      "loss": 0.1724,
+      "seconds": 45.86
+    },
+    {
+      "epoch": 5,
+      "loss": 0.1627,
+      "seconds": 45.9
+    },
+    {
+      "epoch": 6,
+      "loss": 0.15565,
+      "seconds": 45.93
+    },
+    {
+      "epoch": 7,
+      "loss": 0.1493,
+      "seconds": 45.9
+    },
+    {
+      "epoch": 8,
+      "loss": 0.14405,
+      "seconds": 45.9
+    },
+    {
+      "epoch": 9,
+      "loss": 0.13687,
+      "seconds": 45.97
+    },
+    {
+      "epoch": 10,
+      "loss": 0.13869,
+      "seconds": 45.94
+    },
+    {
+      "epoch": 11,
+      "loss": 0.13315,
+      "seconds": 45.91
+    },
+    {
+      "epoch": 12,
+      "loss": 0.13013,
+      "seconds": 45.88
+    },
+    {
+      "epoch": 13,
+      "loss": 0.12519,
+      "seconds": 45.92
+    },
+    {
+      "epoch": 14,
+      "loss": 0.12286,
+      "seconds": 45.95
+    },
+    {
+      "epoch": 15,
+      "loss": 0.12058,
+      "seconds": 45.94
+    },
+    {
+      "epoch": 16,
+      "loss": 0.11916,
+      "seconds": 45.88
+    },
+    {
+      "epoch": 17,
+      "loss": 0.11745,
+      "seconds": 45.91
+    },
+    {
+      "epoch": 18,
+      "loss": 0.11681,
+      "seconds": 45.91
+    },
+    {
+      "epoch": 19,
+      "loss": 0.11596,
+      "seconds": 45.92
+    },
+    {
+      "epoch": 20,
+      "loss": 0.11532,
+      "seconds": 45.92
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+\frametitle{Training Algorithm (Pseudocode)}
+
+\begin{block}{GAN Training Loop}
+\small
+\begin{verbatim}
+for epoch in range(num_epochs):
+    for batch in dataloader:
+        # 1. Train Discriminator
+        real_data = batch
+        fake_data = G(sample_noise()).detach()
+
+        d_loss_real = -log(D(real_data))
+        d_loss_fake = -log(1 - D(fake_data))
+        d_loss = d_loss_real + d_loss_fake
+
+        d_optimizer.zero_grad()
+        d_loss.backward()
+        d_optimizer.step()
+
+        # 2. Train Generator
+        fake_data = G(sample_noise())
+        g_loss = -log(D(fake_data))
+
+        g_optimizer.zero_grad()
+        g_loss.backward()
+        g_optimizer.step()
+\end{verbatim}
+\end{block}
+

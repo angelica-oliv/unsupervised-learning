@@ -1,0 +1,118 @@
+{
+  "row": "C",
+  "method": "CosineDistillation_DINO_ViTS16",
+  "variant": "small",
+  "seed": 43,
+  "num_unlabeled": 21600,
+  "epochs": 20,
+  "batch_size": 128,
+  "steps_per_epoch": 168,
+  "total_steps": 3360,
+  "total_seconds": 1841.0,
+  "teacher_forward_seconds": 1277.76,
+  "student_only_seconds": 563.25,
+  "gpu_hours": 0.51139,
+  "teacher_gpu_hours": 0.35493,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 0.25819,
+      "seconds": 93.39
+    },
+    {
+      "epoch": 2,
+      "loss": 0.18074,
+      "seconds": 92.25
+    },
+    {
+      "epoch": 3,
+      "loss": 0.15708,
+      "seconds": 91.72
+    },
+    {
+      "epoch": 4,
+      "loss": 0.14387,
+      "seconds": 91.84
+    },
+    {
+      "epoch": 5,
+      "loss": 0.13406,
+      "seconds": 91.71
+    },
+    {
+      "epoch": 6,
+      "loss": 0.12633,
+      "seconds": 91.97
+    },
+    {
+      "epoch": 7,
+      "loss": 0.12131,
+      "seconds": 92.06
+    },
+    {
+      "epoch": 8,
+      "loss": 0.11675,
+      "seconds": 91.96
+    },
+    {
+      "epoch": 9,
+      "loss": 0.11248,
+      "seconds": 92.1
+    },
+    {
+      "epoch": 10,
+      "loss": 0.10851,
+      "seconds": 91.92
+    },
+    {
+      "epoch": 11,
+      "loss": 0.1056,
+      "seconds": 92.05
+    },
+    {
+      "epoch": 12,
+      "loss": 0.1029,
+      "seconds": 91.93
+    },
+    {
+      "epoch": 13,
+      "loss": 0.1001,
+      "seconds": 92.06
+    },
+    {
+      "epoch": 14,
+      "loss": 0.0981,
+      "seconds": 91.99
+    },
+    {
+      "epoch": 15,
+      "loss": 0.09706,
+      "seconds": 92.04
+    },
+    {
+      "epoch": 16,
+      "loss": 0.09572,
+      "seconds": 91.96
+    },
+    {
+      "epoch": 17,
+      "loss": 0.09363,
+      "seconds": 92.06
+    },
+    {
+      "epoch": 18,
+      "loss": 0.09291,
+      "seconds": 91.92
+    },
+    {
+      "epoch": 19,
+      "loss": 0.09285,
+      "seconds": 92.01
+    },
+    {
+      "epoch": 20,
+      "loss": 0.0916,
+      "seconds": 92.05
+    }
+  ]
+}

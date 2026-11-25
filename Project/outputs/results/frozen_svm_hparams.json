@@ -1,0 +1,8 @@
+{
+  "linear_C": 1.0,
+  "linear_cv_acc": 0.80038,
+  "rbf_C": 10.0,
+  "rbf_gamma": "scale",
+  "rbf_cv_acc": 0.80787,
+  "cv_samples": 8000
+}

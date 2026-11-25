@@ -1,0 +1,118 @@
+{
+  "row": "C",
+  "method": "CosineDistillation_DINO_ViTS16",
+  "variant": "large",
+  "seed": 42,
+  "num_unlabeled": 21600,
+  "epochs": 20,
+  "batch_size": 128,
+  "steps_per_epoch": 168,
+  "total_steps": 3360,
+  "total_seconds": 2596.45,
+  "teacher_forward_seconds": 1274.98,
+  "student_only_seconds": 1321.48,
+  "gpu_hours": 0.72124,
+  "teacher_gpu_hours": 0.35416,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 0.26696,
+      "seconds": 129.88
+    },
+    {
+      "epoch": 2,
+      "loss": 0.18449,
+      "seconds": 129.95
+    },
+    {
+      "epoch": 3,
+      "loss": 0.16162,
+      "seconds": 129.77
+    },
+    {
+      "epoch": 4,
+      "loss": 0.14428,
+      "seconds": 129.84
+    },
+    {
+      "epoch": 5,
+      "loss": 0.13291,
+      "seconds": 129.93
+    },
+    {
+      "epoch": 6,
+      "loss": 0.12667,
+      "seconds": 129.76
+    },
+    {
+      "epoch": 7,
+      "loss": 0.11864,
+      "seconds": 129.72
+    },
+    {
+      "epoch": 8,
+      "loss": 0.11416,
+      "seconds": 129.77
+    },
+    {
+      "epoch": 9,
+      "loss": 0.10975,
+      "seconds": 129.7
+    },
+    {
+      "epoch": 10,
+      "loss": 0.10599,
+      "seconds": 130.01
+    },
+    {
+      "epoch": 11,
+      "loss": 0.10276,
+      "seconds": 129.98
+    },
+    {
+      "epoch": 12,
+      "loss": 0.09878,
+      "seconds": 129.79
+    },
+    {
+      "epoch": 13,
+      "loss": 0.09604,
+      "seconds": 129.81
+    },
+    {
+      "epoch": 14,
+      "loss": 0.09276,
+      "seconds": 129.76
+    },
+    {
+      "epoch": 15,
+      "loss": 0.09119,
+      "seconds": 129.98
+    },
+    {
+      "epoch": 16,
+      "loss": 0.08952,
+      "seconds": 129.85
+    },
+    {
+      "epoch": 17,
+      "loss": 0.08753,
+      "seconds": 129.78
+    },
+    {
+      "epoch": 18,
+      "loss": 0.087,
+      "seconds": 129.78
+    },
+    {
+      "epoch": 19,
+      "loss": 0.0863,
+      "seconds": 129.69
+    },
+    {
+      "epoch": 20,
+      "loss": 0.08569,
+      "seconds": 129.7
+    }
+  ]
+}

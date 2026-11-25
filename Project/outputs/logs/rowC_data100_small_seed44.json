@@ -1,0 +1,118 @@
+{
+  "row": "C",
+  "method": "CosineDistillation_DINO_ViTS16",
+  "variant": "small",
+  "seed": 44,
+  "num_unlabeled": 21600,
+  "epochs": 20,
+  "batch_size": 128,
+  "steps_per_epoch": 168,
+  "total_steps": 3360,
+  "total_seconds": 1839.52,
+  "teacher_forward_seconds": 1276.96,
+  "student_only_seconds": 562.55,
+  "gpu_hours": 0.51098,
+  "teacher_gpu_hours": 0.35471,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 0.25843,
+      "seconds": 92.07
+    },
+    {
+      "epoch": 2,
+      "loss": 0.17792,
+      "seconds": 92.04
+    },
+    {
+      "epoch": 3,
+      "loss": 0.15643,
+      "seconds": 91.97
+    },
+    {
+      "epoch": 4,
+      "loss": 0.14149,
+      "seconds": 91.95
+    },
+    {
+      "epoch": 5,
+      "loss": 0.13167,
+      "seconds": 91.78
+    },
+    {
+      "epoch": 6,
+      "loss": 0.12479,
+      "seconds": 91.81
+    },
+    {
+      "epoch": 7,
+      "loss": 0.1195,
+      "seconds": 91.88
+    },
+    {
+      "epoch": 8,
+      "loss": 0.11451,
+      "seconds": 91.76
+    },
+    {
+      "epoch": 9,
+      "loss": 0.11155,
+      "seconds": 91.87
+    },
+    {
+      "epoch": 10,
+      "loss": 0.10755,
+      "seconds": 91.88
+    },
+    {
+      "epoch": 11,
+      "loss": 0.1056,
+      "seconds": 91.84
+    },
+    {
+      "epoch": 12,
+      "loss": 0.10235,
+      "seconds": 91.72
+    },
+    {
+      "epoch": 13,
+      "loss": 0.09968,
+      "seconds": 92.12
+    },
+    {
+      "epoch": 14,
+      "loss": 0.09743,
+      "seconds": 92.02
+    },
+    {
+      "epoch": 15,
+      "loss": 0.09577,
+      "seconds": 92.06
+    },
+    {
+      "epoch": 16,
+      "loss": 0.09437,
+      "seconds": 92.05
+    },
+    {
+      "epoch": 17,
+      "loss": 0.09263,
+      "seconds": 92.16
+    },
+    {
+      "epoch": 18,
+      "loss": 0.09179,
+      "seconds": 92.16
+    },
+    {
+      "epoch": 19,
+      "loss": 0.09126,
+      "seconds": 92.16
+    },
+    {
+      "epoch": 20,
+      "loss": 0.09098,
+      "seconds": 92.21
+    }
+  ]
+}

@@ -1,0 +1,1050 @@
+\documentclass{beamer}
+
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning}  % ← Add this
+\usepackage{pgfplots}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{bm}
+\usepackage{url}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{amssymb}  % For \checkmark
+\usepackage{pifont}   % For \ding symbols
+\newcommand{\cmark}{\ding{51}}  % ✓
+\newcommand{\xmark}{\ding{55}}  % ✗
+
+% Configure listings for Python
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue},
+  commentstyle=\color{green!50!black},
+  stringstyle=\color{red},
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+}
+
+\newcommand{\x}{\mathbf{x}}
+\newcommand{\y}{\mathbf{y}}
+\newcommand{\z}{\mathbf{z}}
+\newcommand{\w}{\mathbf{w}}
+\newcommand{\bmu}{\boldsymbol{\mu}}
+\newcommand{\bSigma}{\boldsymbol{\Sigma}}
+\newcommand{\bPhi}{\boldsymbol{\Phi}}
+\newcommand{\bnu}{\boldsymbol{\nu}}
+\newcommand{\btheta}{\boldsymbol{\theta}}
+\newcommand{\bomega}{\boldsymbol{\omega}}
+\newcommand{\bpi}{\boldsymbol{\pi}}
+% Custom colors
+\definecolor{simclrblue}{RGB}{30, 144, 255}
+\definecolor{simclrgreen}{RGB}{50, 205, 50}
+\definecolor{simclrred}{RGB}{220, 20, 60}
+
+\setbeamercolor{alert text}{fg=simclrred}
+\setbeamercolor{structure}{fg=simclrblue}
+% Custom colors
+\definecolor{byolblue}{RGB}{0, 123, 191}
+\definecolor{byolgreen}{RGB}{0, 150, 136}
+\definecolor{byolorange}{RGB}{255, 152, 0}
+\definecolor{byolred}{RGB}{244, 67, 54}
+
+\setbeamercolor{alert text}{fg=byolred}
+\setbeamercolor{structure}{fg=byolblue}
+
+\title[MO433 - Unsupervised Learning]{MO433 - Unsupervised Learning \\ \textcolor{red}{Image Generation by Diffusion Models}} 
+\author{Alexandre Xavier Falc{\~{a}}o}
+\institute[IC-UNICAMP]{Institute of Computing - UNICAMP}
+\date{afalcao@ic.unicamp.br}
+
+\begin{document}
+
+\maketitle
+
+\begin{frame}{What are Diffusion Models?}
+\textbf{Generative models} that learn to generate data by 
+\begin{itemize}
+    \item gradually adding noise to data (\textbf{forward process})
+      and
+    \item gradually removing noise from noisy data (\textbf{reverse process}). 
+\end{itemize}
+\begin{align*}
+\small
+\text{Forward: } q(x_t|x_{t-1}) &= \mathcal{N}(x_t; \sqrt{1-\beta_t}x_{t-1}, \beta_t I) \\
+\text{Reverse: } p_\theta(x_{t-1}|x_t) &= \mathcal{N}(x_{t-1}; \mu_\theta(x_t, t), \beta_t I) \\
+\text{Objective: } \mathcal{L} &= \mathbb{E}_{t,x_0,\epsilon}\left[\|\epsilon - \epsilon_\theta(x_t, t)\|^2\right]
+\end{align*}
+\begin{center}
+\includegraphics[scale=0.3]{./figs/ForwardDiffusionReverseProcess.jpg}
+\end{center}
+{\tiny From Using Stable Diffusion with Pytorch.}
+\end{frame}
+
+\begin{frame}{Why Diffusion Models?}
+\begin{columns}
+\column{0.5\textwidth}
+\textbf{Advantages:}
+\begin{itemize}
+\item High quality generation with computationally intensive training.
+  \vspace{0.3cm}
+\item Stable training compared to GANs.
+  \vspace{0.3cm}
+\item Flexible conditioning (time steps, text).
+  \vspace{0.3cm}
+\item State-of-the-art results.
+\end{itemize}
+
+\column{0.5\textwidth}
+\textbf{Applications:}
+\begin{itemize}
+\item Text-to-image.
+  \vspace{0.3cm}
+\item Image editing.
+  \vspace{0.3cm}
+\item Super-resolution.
+  \vspace{0.3cm}
+\item Video generation.
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Agenda}
+\begin{itemize}
+\item The Forward Diffusion Process.
+  \vspace{0.7cm}
+\item Forward Process: Visual Results.
+  \vspace{0.7cm}
+\item The Reverse Diffusion Process.
+  \vspace{0.7cm}
+\item Reverse Process: Visual Results.
+  \vspace{0.7cm}  
+\item Important implementation details.
+\end{itemize}
+\end{frame}  
+
+\begin{frame}{The Forward Diffusion Process}
+\textbf{Goal:} Gradually destroy data by adding Gaussian noise.
+
+\vspace{1em}
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+% Images showing progressive noise addition
+\node at (0,0) {\includegraphics[width=2cm]{./figs/dog_step0.png}};
+\node[below] at (0,-1.2) {$x_0$ (data)};
+
+\draw[->, thick, blue] (1.2,0) -- (2,0) node[midway, above] {\tiny $+$ noise};
+
+\node at (3.5,0) {\includegraphics[width=2cm]{./figs/dog_step1.png}};
+\node[below] at (3.5,-1.2) {$x_1$};
+
+\draw[->, thick, blue] (4.7,0) -- (5.5,0) node[midway, above] {\tiny $+$ noise};
+
+\node at (7,0) {\includegraphics[width=2cm]{./figs/dog_step5.png}};
+\node[below] at (7,-1.2) {$x_5$};
+
+\node at (8.5,0) {$\cdots$};
+
+\node at (10.5,0) {\includegraphics[width=2cm]{./figs/dog_step_final.png}};
+\node[below] at (10.5,-1.2) {$x_T$ (noise)};
+\end{tikzpicture}
+\end{center}
+
+\vspace{1em}
+\textbf{Properties:}
+\begin{itemize}
+\item Markov chain: $x_t$ only depends on $x_{t-1}$.
+  \vspace{0.3em}
+\item Fixed variance schedule: $\beta_1, \beta_2, \ldots, \beta_T$.
+  \vspace{0.3em}
+\item Eventually: $x_T \sim \mathcal{N}(0, I)$ for sufficiently large $T$ 
+   (e.g., $T=1000$ for typical noise schedules).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Forward Process: Incremental Step}
+\textbf{Add noise at each timestep $t$:}
+
+\begin{equation*}
+q(x_t|x_{t-1}) = \mathcal{N}(x_t; \sqrt{1-\beta_t}x_{t-1}, \beta_t I).
+\end{equation*}
+
+\vspace{0.5em}
+\textbf{Equivalently (reparameterization trick):}
+\begin{equation*}
+x_t = \sqrt{1-\beta_t} \cdot x_{t-1} + \sqrt{\beta_t} \cdot \epsilon_t, \quad \epsilon_t \sim \mathcal{N}(0, I).
+\end{equation*}
+
+\vspace{1em}
+\textbf{Understanding the parameters:}
+\vspace{0.3em}
+\begin{itemize}
+\item $\beta_t \in (0, 1)$: \textcolor{blue}{noise variance schedule} (how much noise to add).
+  \vspace{0.3em}
+\item $\sqrt{1-\beta_t}$: signal scaling factor (shrinks the signal slightly).
+  \vspace{0.3em}
+\item $\sqrt{\beta_t}$: noise scaling factor.
+  \vspace{0.3em}
+\item Typical: $\beta_1 = 10^{-4}$ to $\beta_T = 0.02$ (linear schedule).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Notation: $\beta_t$, $\alpha_t$, and $\bar{\alpha}_t$}
+To simplify notation for direct sampling, we define:
+\begin{align*}
+\alpha_t &= 1 - \beta_t \\
+\bar{\alpha}_t &= \prod_{s=1}^t \alpha_s = \prod_{s=1}^t (1 - \beta_s).
+\end{align*}
+\vspace{0.2em}
+\textbf{Then the forward process becomes:}
+\begin{equation*}
+x_t = \sqrt{\alpha_t} \cdot x_{t-1} + \sqrt{1-\alpha_t} \cdot \epsilon_t.
+\end{equation*}
+where
+\begin{itemize}
+\item $\beta_t$: amount of noise added at step $t$.
+\item $\alpha_t = 1 - \beta_t$: fraction of signal retained at step $t$.
+\item $\bar{\alpha}_t$: \textbf{cumulative signal retention} after $t$ steps.
+\end{itemize}
+\vspace{0.3em}
+\textbf{Insight:} $\bar{\alpha}_t$ decreases from 1 to $\approx 0$ as $t$ goes from 0 to $T$.
+\end{frame}
+
+\begin{frame}{Direct Sampling: The closed-form solution}
+
+  \textbf{Question:} Can we jump directly to $x_t$ from $x_0$ without computing all intermediate steps?
+
+  \vspace{0.5em}
+  \textbf{Answer:} Yes! Using the reparameterization repeatedly:
+  \vspace{0.5em}
+
+  \begin{align*}
+    x_t &= \sqrt{\alpha_t} x_{t-1} + \sqrt{1-\alpha_t} \epsilon_{t-1} \\
+    &= \sqrt{\alpha_t}(\sqrt{\alpha_{t-1}} x_{t-2} + \sqrt{1-\alpha_{t-1}} \epsilon_{t-2}) + \sqrt{1-\alpha_t} \epsilon_{t-1} \\
+    &= \sqrt{\alpha_t \alpha_{t-1}} x_{t-2} + \sqrt{\alpha_t(1-\alpha_{t-1}) + (1-\alpha_t)} \epsilon \\
+    &\vdots \\
+    &= \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t} \epsilon
+  \end{align*}
+where $\epsilon \sim \mathcal{N}(0, I)$ (noise).
+
+\end{frame}
+
+\begin{frame}{Why is the closed-form important?}
+\begin{equation*}
+\boxed{q(x_t|x_0) = \mathcal{N}(x_t; \sqrt{\bar{\alpha}_t}x_0, (1-\bar{\alpha}_t)I)}
+\end{equation*}
+or equivalently: $\boxed{x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t} \epsilon}$
+\vspace{0.3em}
+\begin{columns}
+\column{0.48\textwidth}
+\textbf{Iterative:}
+\begin{itemize}
+\item $x_1 = \sqrt{\alpha_1} x_0 + \sqrt{1-\alpha_1} \epsilon_1$
+\item $x_2 = \sqrt{\alpha_2} x_1 + \sqrt{1-\alpha_2} \epsilon_2$
+\item $\vdots$
+\item $x_t = \sqrt{\alpha_t} x_{t-1} + \sqrt{1-\alpha_t} \epsilon_t$
+\end{itemize}
+\textcolor{red}{Requires $t$ steps}
+
+\column{0.48\textwidth}
+\textbf{Direct (closed-form):}
+\begin{itemize}
+\item $x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t} \epsilon$
+\end{itemize}
+\vspace{2em}
+\textcolor{green!60!black}{Single step!}
+\end{columns}
+
+\vspace{1em}
+\textbf{Benefits:}
+\begin{enumerate}
+\item \textbf{Training efficiency}: Sample any timestep $t$ directly.
+\item \textbf{Mathematical elegance}: Clean formulation for analysis.
+\item \textbf{Flexibility}: Easy to experiment with different noise schedules.
+\end{enumerate}
+\end{frame}
+
+\begin{frame}{Algorithm: Forward Diffusion (Iterative)}
+\begin{algorithm}[H]
+\caption{Iterative Forward Diffusion}
+\begin{algorithmic}[1]
+\REQUIRE Image $x_0$, noise schedule $\{\beta_1, \ldots, \beta_T\}$
+\ENSURE Noisy image $x_T$
+\STATE $x \leftarrow x_0$
+\FOR{$t = 1$ to $T$}
+    \STATE Sample $\epsilon_t \sim \mathcal{N}(0, I)$
+    \STATE $x \leftarrow \sqrt{1-\beta_t} \cdot x + \sqrt{\beta_t} \cdot \epsilon_t$
+\ENDFOR
+\STATE \textbf{return} $x_T = x$
+\end{algorithmic}
+\end{algorithm}
+
+\vspace{0.5em}
+\textbf{Time complexity:} $O(T)$ steps.
+\end{frame}
+
+\begin{frame}{Algorithm: Forward Diffusion (Direct)}
+\begin{algorithm}[H]
+\caption{Direct Forward Diffusion}
+\begin{algorithmic}[1]
+\REQUIRE Image $x_0$, timestep $t$, noise schedule $\{\beta_1, \ldots, \beta_T\}$
+\ENSURE Noisy image $x_t$
+\STATE Compute $\bar{\alpha}_t \leftarrow \prod_{s=1}^t (1 - \beta_s)$
+\STATE Sample $\epsilon \sim \mathcal{N}(0, I)$
+\STATE $x_t \leftarrow \sqrt{\bar{\alpha}_t} \cdot x_0 + \sqrt{1-\bar{\alpha}_t} \cdot \epsilon$
+\STATE \textbf{return} $x_t$
+\end{algorithmic}
+\end{algorithm}
+
+\vspace{0.5em}
+\textbf{Time complexity:} $O(1)$ for sampling (after precomputing $\bar{\alpha}_t$).
+
+\vspace{0.5em}
+\textbf{Key advantage:} Can jump to any timestep directly!
+\end{frame}
+
+
+\begin{frame}{Visualizing $\bar{\alpha}_t$ and Signal Decay}
+\begin{center}
+\includegraphics[width=0.85\textwidth]{./figs/alpha_schedule.png}
+\end{center}
+
+\vspace{-0.3cm}
+{\small \textit{(Demo with T=20 for illustration; standard practice uses T=1000)}}.
+
+\vspace{0.3cm}
+\textbf{Observations:}
+\begin{itemize}
+\item $\bar{\alpha}_t$ decreases from 1 toward 0.
+  \vspace{0.3cm}
+\item Signal coefficient $\sqrt{\bar{\alpha}_t}$ drops rapidly.
+  \vspace{0.3cm}
+\item Noise coefficient $\sqrt{1-\bar{\alpha}_t}$ increases.
+  \vspace{0.3cm}
+\item At $t=T$: with $T=1000$ and proper schedule, $\bar{\alpha}_T \approx 0$ (pure noise).
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Forward Diffusion: Visual Results}
+\begin{center}
+\includegraphics[scale=0.2]{./figs/forward_diffusion_iterative.png}
+\end{center}
+
+\textbf{Observation:} Structure gradually disappears, leaving only
+noise at $t=1000$ (\alert{see code1-forward-diffusion.py}).
+\end{frame}
+
+\begin{frame}{Forward Diffusion at Different Timesteps}
+\begin{center}
+\includegraphics[width=0.95\textwidth]{./figs/forward_diffusion_direct.png}
+\end{center}
+
+\vspace{0.5em}
+\begin{itemize}
+\item $t=0$: Original image ($\bar{\alpha}_0 = 1.000$).
+  \vspace{0.3cm}
+\item $t=5$: Slight noise ($\bar{\alpha}_5 \approx 0.774$).
+  \vspace{0.3cm}
+\item $t=10$: Moderate noise ($\bar{\alpha}_{10} \approx 0.599$).
+  \vspace{0.3cm}
+\item $t=19$: Significant noise ($\bar{\alpha}_{19} \approx 0.377$).
+\end{itemize}
+
+\vspace{0.3cm}
+{\small \textit{Note: With more steps (T=1000) and proper schedule, $\bar{\alpha}_T \to 0$}}.
+\end{frame}
+
+\begin{frame}{Forward Process Endpoint}
+\begin{center}
+\includegraphics[width=0.9\textwidth]{./figs/forward_endpoint.png}
+\end{center}
+
+\vspace{0.5em}
+
+After $T=1000$ steps, $x_T \approx \mathcal{N}(0, I)$ ($\bar{\alpha}_T \approx 0.0001 \approx 0$)
+
+\vspace{0.3cm}
+
+\textbf{Why does this matter?}
+\begin{itemize}
+\item We know the distribution of $x_T$ exactly!
+\vspace{0.3cm}
+\item We can start sampling from $x_T \sim \mathcal{N}(0, I)$.
+\vspace{0.3cm}
+\item If we can \textbf{reverse} this process, we can generate data!
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Forward Process: Summary}
+\textbf{What we learned:}
+\vspace{0.5em}
+\begin{enumerate}
+\item \textbf{Incremental diffusion:}
+\begin{equation*}
+x_t = \sqrt{\alpha_t} x_{t-1} + \sqrt{1-\alpha_t} \epsilon_t
+\end{equation*}
+
+\item \textbf{Direct sampling (closed-form):}
+\begin{equation*}
+x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t} \epsilon, \quad \epsilon \sim \mathcal{N}(0, I)
+\end{equation*}
+
+\item \textbf{Notation:}
+\begin{itemize}
+\item $\beta_t$: noise variance at step $t$.
+\item $\alpha_t = 1 - \beta_t$: signal retention at step $t$.
+\item $\bar{\alpha}_t = \prod_{s=1}^t \alpha_s$: cumulative signal after $t$ steps.
+\end{itemize}
+
+\item \textbf{Endpoint:} $x_T \sim \mathcal{N}(0, I)$ (known distribution!)
+\end{enumerate}
+
+\vspace{0.5em}
+\textbf{Next:} How do we \textbf{reverse} this process to generate images?
+\end{frame}
+
+\begin{frame}{The Reverse Diffusion Process}
+  \textbf{Goal:} Learn to reverse the forward process and generate data from noise.
+  
+\vspace{1em}
+\begin{center}
+\begin{tikzpicture}[scale=0.9]
+% Images showing progressive denoising
+\node at (0,0) {\includegraphics[width=1.5cm]{./figs/dog_step_final.png}};
+\node[below] at (0,-1.2) {$x_T$ (noise)};
+
+\draw[->, thick, red] (1.2,0) -- (2,0) node[midway, above] {\tiny denoise};
+
+\node at (3.7,0) {\includegraphics[width=1.5cm]{./figs/dog_step5.png}};
+\node[below] at (3.7,-1.2) {$x_t$};
+
+\draw[->, thick, red] (4.7,0) -- (5.5,0) node[midway, above] {\tiny denoise};
+
+\node at (6.5,0) {\includegraphics[width=1.5cm]{./figs/dog_step1.png}};
+\node[below] at (6.5,-1.2) {$x_1$};
+
+\draw[->, thick, red] (7.7,0) -- (8.5,0) node[midway, above] {\tiny denoise};
+
+\node at (9.5,0) {\includegraphics[width=1.5cm]{./figs/dog_step0.png}};
+\node[below] at (9.5,-1.2) {$x_0$ (data)};
+\end{tikzpicture}
+\end{center}
+
+\vspace{1em}
+\textbf{Challenge:}
+\begin{itemize}
+\item Forward process $q(x_t|x_{t-1})$ is known and fixed.
+\item Reverse process $q(x_{t-1}|x_t)$ is \textbf{intractable} (requires knowing all data).
+\item Solution: Learn $p_\theta(x_{t-1}|x_t)$ to approximate the reverse process!
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Reverse Process: Mathematical Formulation}
+\textbf{Learn a parameterized reverse process:}
+\begin{equation*}
+p_\theta(x_{t-1}|x_t) = \mathcal{N}(x_{t-1}; \mu_\theta(x_t, t), \beta_t I)
+\end{equation*}
+where $\mu_\theta(x_t, t)$ predicts \alert{what $x_{t-1}$ should look like}, and is learned by a neural network.
+
+\vspace{1em}
+\textbf{Complete reverse process (joint probability $p_\theta(x_{0:T})$):}
+\begin{align*}
+p_\theta(x_{0:T}) &= p(x_T) \prod_{t=1}^T p_\theta(x_{t-1}|x_t) \\
+p(x_T) &= \mathcal{N}(x_T; 0, I) \quad \text{(start from pure noise)}
+\end{align*}
+\begin{block}{Insight}
+If we can learn $p_\theta(x_{t-1}|x_t)$ to match $q(x_{t-1}|x_t)$, we can sample new data by starting from $x_T \sim \mathcal{N}(0, I)$ and iteratively denoising!
+\end{block}
+\end{frame}
+
+\begin{frame}{What should the network predict to obtain $\mu_\theta(x_t, t)$?}
+\begin{enumerate}
+\item \textbf{Predict the denoised image} $\hat{x}_0$:
+\begin{equation*}
+\hat{x}_0 = f_\theta(x_t, t), \quad \text{then compute } \mu_\theta(x_t, t) \text{ from } \hat{x}_0
+\end{equation*}
+using the \alert{posterior mean} formula.
+\begin{equation*}
+\mu_\theta(x_t, t)= \tilde{\mu}_t(x_t, \hat{x}_0) = \frac{\sqrt{\bar{\alpha}_{t-1}} \beta_t}{1-\bar{\alpha}_t} \hat{x}_0 + \frac{\sqrt{\alpha_t}(1-\bar{\alpha}_{t-1})}{1-\bar{\alpha}_t} x_t.
+\end{equation*}
+\item \textbf{Predict the mean directly}:
+\begin{equation*}
+\mu_\theta(x_t, t) = f_\theta(x_t, t). 
+\end{equation*}
+\vspace{0.3em}
+\item \textbf{Predict the noise} $\epsilon$ (most stable, \alert{preferable!}):
+\begin{equation*}
+\epsilon_\theta(x_t, t) = f_\theta(x_t, t), \quad \text{then compute } \mu_\theta(x_t, t) \text{ from } \epsilon_\theta(x_t, t).
+\end{equation*}
+\end{enumerate}
+\end{frame}
+
+\begin{frame}{Computing $\mu_\theta(x_t, t)$ from $\epsilon_\theta(x_t, t)$}
+\textbf{Step 1:} Recall forward process.
+\begin{equation*}
+x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t} \epsilon \quad \Rightarrow \quad x_0 = \frac{x_t - \sqrt{1-\bar{\alpha}_t}\epsilon}{\sqrt{\bar{\alpha}_t}}
+\end{equation*}
+
+\vspace{0.3em}
+\textbf{Step 2:} Estimate $x_0$ using predicted noise $\epsilon_\theta(x_t, t)$.
+\begin{equation*}
+\hat{x}_0 = \frac{x_t - \sqrt{1-\bar{\alpha}_t}\epsilon_\theta(x_t, t)}{\sqrt{\bar{\alpha}_t}}
+\end{equation*}
+
+\vspace{0.3em}
+\textbf{Step 3:} Substitute $\hat{x}_0$ into posterior mean formula and simplify.
+\begin{equation*}
+\mu_\theta(x_t, t) = \tilde{\mu}_t(x_t, \hat{x}_0) = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar{\alpha}_t}}\epsilon_\theta(x_t, t)\right)
+\end{equation*}
+\begin{block}{Insight}
+The network predicts the noise $\epsilon_\theta$, which lets us estimate $x_0$, which lets us use the posterior formula to compute $\mu_\theta$!.
+\end{block}
+\end{frame}
+
+\begin{frame}{Training Objective}
+\textbf{Notation:}
+\begin{itemize}
+\item $\epsilon$: actual noise added to the image (ground truth).
+\item $\epsilon_\theta(x_t, t)$: network's prediction of that noise.
+\end{itemize}
+
+\vspace{0.5em}
+\textbf{Goal:} Train network to predict the actual noise $\epsilon$.
+
+\vspace{0.5em}
+\textbf{Simplified loss function (DDPM):}
+\begin{equation*}
+\mathcal{L}_{\text{simple}} = \mathbb{E}_{t \sim \text{Uniform}(1,T), x_0 \sim q(x_0), \epsilon \sim \mathcal{N}(0,I)}\left[\|\underbrace{\epsilon}_{\text{true noise}} - \underbrace{\epsilon_\theta(x_t, t)}_{\text{predicted noise}}\|^2\right]
+\end{equation*}
+
+where $x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t} \epsilon$.
+
+\vspace{0.5em}
+\textbf{Interpretation:} Minimize the difference between true and predicted noise.
+\end{frame}
+
+\begin{frame}{Training Algorithm}
+\begin{algorithm}[H]
+\caption{Training Diffusion Models (DDPM)}
+\begin{algorithmic}[1]
+\REQUIRE Dataset of images, noise schedule $\{\beta_1, \ldots, \beta_T\}$
+\REPEAT
+    \STATE Sample batch $\{x_0^{(i)}\}_{i=1}^B \sim q(x_0)$ \COMMENT{Batch of images}
+    \STATE Sample $\{t^{(i)}\}_{i=1}^B \sim \text{Uniform}(\{1, \ldots, T\})$ \COMMENT{Random timestep per image}
+    \STATE Sample $\{\epsilon^{(i)}\}_{i=1}^B \sim \mathcal{N}(0, I)$ \COMMENT{Noise per image}
+    \STATE Compute $x_t^{(i)} = \sqrt{\bar{\alpha}_{t^{(i)}}}x_0^{(i)} + \sqrt{1-\bar{\alpha}_{t^{(i)}}}\epsilon^{(i)}$ for all $i$ \COMMENT{Vectorized}
+    \STATE Predict $\epsilon_\theta(x_t^{(i)}, t^{(i)})$ for all $i$ using UNet \COMMENT{Batch forward pass}
+    \STATE Compute loss: $\mathcal{L} = \frac{1}{B}\sum_{i=1}^B \|\epsilon^{(i)} - \epsilon_\theta(x_t^{(i)}, t^{(i)})\|^2$
+    \STATE Update the UNet's parameters $\theta$: $\theta \leftarrow \theta - \eta \nabla_\theta \mathcal{L}$
+\UNTIL{converged}
+\end{algorithmic}
+\end{algorithm}
+\end{frame}
+
+\begin{frame}{Sampling Algorithm (DDPM)}
+\begin{algorithm}[H]
+\caption{Sampling from Diffusion Models}
+\begin{algorithmic}[1]
+\REQUIRE Trained network $\epsilon_\theta$, noise schedule $\{\beta_1, \ldots, \beta_T\}$
+\STATE Sample $x_T \sim \mathcal{N}(0, I)$ \COMMENT{Start from pure noise}
+\FOR{$t = T, T-1, \ldots, 1$}
+    \STATE Predict noise: $\hat{\epsilon} = \epsilon_\theta(x_t, t)$ \COMMENT{UNet forward pass}
+    \STATE Compute mean: $\mu_\theta(x_t, t) = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar{\alpha}_t}}\hat{\epsilon}\right)$
+    \STATE Sample $z \sim \mathcal{N}(0, I)$ if $t > 1$, else $z = 0$ \COMMENT{Stochastic sampling}
+    \STATE $x_{t-1} = \mu_\theta(x_t, t) + \sigma_t z$ \COMMENT{Sample from $p_\theta(x_{t-1}|x_t)$}
+\ENDFOR
+\STATE \textbf{return} $x_0$ \COMMENT{Generated image}
+\end{algorithmic}
+\end{algorithm}
+where $\sigma_t = \sqrt{\beta_t}$ or $\sigma_t = \sqrt{\tilde{\beta}_t}$ with $\tilde{\beta}_t = \frac{1-\bar{\alpha}_{t-1}}{1-\bar{\alpha}_t}\beta_t$
+
+\begin{block}{Insight}
+Each iteration samples $x_{t-1} \sim p_\theta(x_{t-1}|x_t) = \mathcal{N}(\mu_\theta(x_t, t), \sigma_t^2 I)$
+\end{block}
+
+\end{frame}
+
+\begin{frame}{Reverse Process: Summary}
+\begin{center}
+\begin{tikzpicture}[scale=0.8]
+% Noisy input
+\node[draw, circle, minimum size=1.2cm, fill=blue!70] (xt) at (0,0) {$x_t$};
+\node[below] at (0,-1) {\small noisy image};
+
+% Network
+\node[draw, rectangle, minimum width=2.5cm, minimum height=1.5cm, fill=green!20] (net) at (3.5,0) {$\epsilon_\theta(x_t, t)$};
+\node[below] at (3.5,0.8) {\small Neural Network};
+
+% Predicted noise
+\node[draw, circle, minimum size=1.2cm, fill=red!30] (eps) at (7,0) {$\hat{\epsilon}$};
+\node[below] at (7,-1) {\small predicted noise};
+
+% Denoised output
+\node[draw, circle, minimum size=1.2cm, fill=blue!30] (xt1) at (10.5,0) {$x_{t-1}$};
+\node[below] at (10.5,-1) {\small less noisy};
+
+% Arrows
+\draw[->, thick] (xt) -- (net);
+\draw[->, thick] (net) -- (eps);
+\draw[->, thick] (eps) -- node[above] {\tiny compute} (xt1);
+\draw[->, thick, dashed] (xt) to[bend left=30] node[above] {\tiny $x_t$} (xt1);
+\end{tikzpicture}
+\end{center}
+
+\textbf{Denoising step:}
+\begin{equation*}
+x_{t-1} = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar{\alpha}_t}}\epsilon_\theta(x_t, t)\right) + \sigma_t z
+\end{equation*}
+
+\begin{itemize}
+\item Use current noisy image $x_t$ and timestep $t$ as input.
+\item Network predicts noise $\epsilon_\theta(x_t, t)$.
+\item Use predicted noise to compute $x_{t-1}$.
+\end{itemize}
+\alert{see code2-reverse-diffusion.py}.
+
+\end{frame}
+
+\begin{frame}{Reverse Diffusion: Visual Results (T=1000)}
+\begin{center}
+\includegraphics[width=0.95\textwidth]{./figs/reverse_diffusion_progression.png}
+\end{center}
+
+\vspace{0.3em}
+\textbf{Observation:} Starting from pure noise, the model progressively reveals structure over 1000 denoising steps.
+\end{frame}
+
+\begin{frame}{Forward vs Reverse Comparison (T=1000)}
+\begin{center}
+\includegraphics[width=0.95\textwidth]{./figs/forward_vs_reverse.png}
+\end{center}
+
+\vspace{0.3em}
+\textbf{Key insight:} Forward process destroys structure, reverse process reconstructs it using the learned denoising network.
+\end{frame}
+
+\begin{frame}{Multiple Diverse Samples}
+\begin{center}
+\includegraphics[width=0.9\textwidth]{./figs/multiple_samples.png}
+\end{center}
+
+\vspace{0.3em}
+Starting from different random noise produces diverse outputs while maintaining quality (all generated with T=1000 steps).
+\end{frame}
+
+\begin{frame}{Effect of Number of Inference Steps}
+\begin{center}
+\includegraphics[width=0.95\textwidth]{./figs/steps_comparison.png}
+\end{center}
+
+\vspace{0.3em}
+\textbf{Trade-off:}
+\begin{itemize}
+\item Fewer steps (T=10, 50): Faster but lower quality.
+  \vspace{0.3cm}
+\item More steps (T=250, 1000): Slower but higher quality.
+  \vspace{0.3cm}
+\item Standard practice: T=1000 for training, T=50-250 for fast inference.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Reverse Process: What we learned so far}
+
+\begin{enumerate}
+\item \textbf{Goal:} Learn to reverse the forward diffusion process.
+\begin{equation*}
+p_\theta(x_{t-1}|x_t) = \mathcal{N}(x_{t-1}; \mu_\theta(x_t, t), \sigma_t^2 I)
+\end{equation*}
+
+\item \textbf{Approach:} Train network to predict noise $\epsilon_\theta(x_t, t)$.
+\begin{equation*}
+\mathcal{L} = \mathbb{E}\left[\|\epsilon - \epsilon_\theta(x_t, t)\|^2\right]
+\end{equation*}
+
+\item \textbf{Sampling:} Iteratively denoise from $x_T \sim \mathcal{N}(0, I)$.
+\begin{equation*}
+x_{t-1} = \frac{1}{\sqrt{\alpha_t}}\left(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar{\alpha}_t}}\epsilon_\theta(x_t, t)\right) + \sigma_t z
+\end{equation*}
+
+\item \textbf{Architecture:} U-Net with timestep embedding.
+\end{enumerate}
+
+\pause \vspace{0.3cm}
+\alert{What are the important implementation details?}
+\end{frame}
+
+\begin{frame}[fragile]{UNet Architecture for Diffusion Models}
+\begin{center}
+\textbf{UNet Structure:} $(\mathbf{x}_t, t) \mapsto \boldsymbol{\epsilon}_\theta(\mathbf{x}_t, t)$
+\end{center}
+\begin{lstlisting}[mathescape=true, basicstyle=\tiny\ttfamily]
+Input: $\mathbf{x}_t \in \mathbb{R}^{3\times H \times W}$
+    $\downarrow$
+Encoder (downsampling):
+    $\mathbf{h}_1 \in \mathbb{R}^{C_1\times H \times W}$         $\to$ skip$_1$
+    $\mathbf{h}_2 \in \mathbb{R}^{C_2\times H/2 \times W/2}$     $\to$ skip$_2$
+    $\mathbf{h}_3 \in \mathbb{R}^{C_3\times H/4 \times W/4}$     $\to$ skip$_3$
+    $\mathbf{h}_4 \in \mathbb{R}^{C_4\times H/8 \times W/8}$     $\to$ skip$_4$
+    $\downarrow$
+Bottleneck:
+    $\mathbf{h}_b \in \mathbb{R}^{C_{\max}\times H/16 \times W/16}$
+    $\downarrow$
+Decoder (upsampling):
+    $\mathbf{d}_4 \in \mathbb{R}^{C_4\times H/8 \times W/8}$     [concatenate with skip$_4$]
+    $\mathbf{d}_3 \in \mathbb{R}^{C_3\times H/4 \times W/4}$     [concatenate with skip$_3$]
+    $\mathbf{d}_2 \in \mathbb{R}^{C_2\times H/2 \times W/2}$     [concatenate with skip$_2$]
+    $\mathbf{d}_1 \in \mathbb{R}^{C_1\times H \times W}$         [concatenate with skip$_1$]
+    $\downarrow$
+Output: $\boldsymbol{\epsilon}_\theta \in \mathbb{R}^{3\times H \times W}$
+\end{lstlisting}
+\textbf{Typical channels:} $C_1 = 64, C_2 = 128, C_3 = 256, C_4 = 512, C_{\max} = 512$.
+\end{frame}
+
+\begin{frame}{UNet Architecture: Key Features}  
+\begin{itemize}
+\item Both encoder and decoder contain \textbf{residual blocks} (ResBlocks).
+  \vspace{0.5cm}
+\item Timestep $t$ is encoded via \textbf{sinusoidal embeddings} and injected into each ResBlock.
+  \vspace{0.5cm}
+\item \textbf{Self-attention} is applied at resolutions $\leq 32 \times 32$ (bottleneck and lower encoder/decoder levels), due to computational cost.
+  \vspace{0.5cm}
+\item \textbf{Skip connections} preserve spatial information from encoder to decoder.
+\end{itemize}
+\end{frame}
+
+\begin{frame}{Timestep Encoding: From scalar to vector}
+The timestep $t \in \{1, 2, \ldots, T\}$ is just a scalar. How do we
+represent it in a way the network can use?
+
+\vspace{0.3cm}
+
+Convert $t$ into a continuous vector $\mathbf{p}_t \in \mathbb{R}^d$
+using
+
+$$\text{PE}(t, 2i) = \sin\left(\frac{t}{10000^{2i/d}}\right)$$
+
+$$\text{PE}(t, 2i+1) = \cos\left(\frac{t}{10000^{2i/d}}\right)$$
+
+for $i = 0, 1, \ldots, d/2-1$ (typically $d = 128$ or $256$).
+
+\vspace{0.3cm}
+
+\textbf{Process through MLP:}
+$$\mathbf{e}_t = \mathbf{W}_2 \cdot \text{SiLU}(\mathbf{W}_1
+\mathbf{p}_t + \mathbf{b}_1) + \mathbf{b}_2$$
+
+\vspace{0.3cm}
+
+\textbf{Result:} $\mathbf{e}_t \in \mathbb{R}^{d'}$ (typically $d' = 512$ or
+$1024$).
+
+\end{frame}
+
+\begin{frame}{How timestep is combined with image features}
+
+\textbf{Goal:} Inject timestep information $\mathbf{e}_t$ into image features $\mathbf{x} \in \mathbb{R}^{C \times H \times W}$ (the input to a ResBlock).
+
+\vspace{0.5cm}
+
+\textbf{Two main approaches:}
+
+\begin{enumerate}
+\item \textbf{Adaptive Group Normalization (AdaGN)} - Most common in DDPM.
+\vspace{0.3cm}
+\item \textbf{Direct Addition} - Simpler alternative.
+\end{enumerate}
+
+\vspace{0.5cm}
+
+\begin{block}{Why condition on timestep?}
+The network needs to know \alert{how much noise} is present to denoise
+appropriately.
+\begin{itemize}
+    \item High $t$ (lots of noise): Focus on global structure.
+\vspace{0.3cm}
+    \item Low $t$ (little noise): Focus on fine details.
+\end{itemize}
+\end{block}
+
+\end{frame}
+
+\begin{frame}{Adaptive Group Normalization: Inside each ResBlock}
+
+\textbf{Step 1:} Apply GroupNorm, activation, and convolution.
+$$\mathbf{h}^{(0)} = \text{SiLU}(\text{GN}(\text{Conv}(\mathbf{x}))) \in \mathbb{R}^{C \times H \times W}$$
+
+\vspace{0.3cm}
+
+\textbf{Step 2:} Generate scale $\boldsymbol{\gamma}$ and shift $\boldsymbol{\beta}$ from timestep.
+$$[\boldsymbol{\gamma}, \boldsymbol{\beta}] = \text{Linear}(\mathbf{e}_t)$$
+where $\boldsymbol{\gamma}, \boldsymbol{\beta} \in \mathbb{R}^C$
+
+\vspace{0.3cm}
+
+\textbf{Step 3:} Apply affine transformation (channel-wise).
+$$\mathbf{h}^{(1)}_{c,i,j} = \gamma_c \cdot \mathbf{h}^{(0)}_{c,i,j} + \beta_c$$
+
+\vspace{0.5cm}
+
+\begin{block}{Intuition}
+After standard processing, the timestep \alert{modulates} the features: scaling and shifting each channel based on the noise level. 
+\end{block}
+
+\end{frame}
+
+\begin{frame}{Direct Addition: Inside each ResBlock}
+
+\textbf{Step 1:} Apply GroupNorm, activation, and convolution.
+$$\mathbf{h}^{(0)} = \text{SiLU}(\text{GN}(\text{Conv}(\mathbf{x}))) \in \mathbb{R}^{C \times H \times W}$$
+
+\vspace{0.3cm}
+
+\textbf{Step 2:} Project timestep to same channel dimension.
+$$\mathbf{t}_{\text{proj}} = \text{Linear}(\mathbf{e}_t) \in \mathbb{R}^C$$
+
+\vspace{0.3cm}
+
+\textbf{Step 3:} Add timestep vector to all spatial locations.
+$$\mathbf{h}^{(1)}_{c,i,j} = \mathbf{h}^{(0)}_{c,i,j} + \mathbf{t}_{\text{proj},c}$$
+
+\vspace{0.3cm}
+
+\begin{block}{Intuition}
+After standard processing, simply \alert{add} the timestep information to features at every spatial location. Simpler than AdaGN but still effective.
+\end{block}
+
+\end{frame}
+
+
+\begin{frame}{Complete ResBlock with timestep conditioning}
+
+\textbf{ResBlock structure with input $\mathbf{x}$:}
+
+\vspace{0.3cm}
+
+\begin{align*}
+\mathbf{h}^{(0)} &= \text{SiLU}(\text{GN}(\text{Conv}(\mathbf{x}))) \\
+\mathbf{h}^{(1)} &= \mathbf{h}^{(0)} + \text{Linear}(\mathbf{e}_t) \quad \text{\small [timestep injection]} \\
+\mathbf{h}^{(2)} &= \text{SiLU}(\text{GN}(\text{Conv}(\mathbf{h}^{(1)}))) \\
+\text{output} &= \mathbf{x} + \mathbf{h}^{(2)} \quad \text{\small [residual connection]}
+\end{align*}
+
+\vspace{0.3cm}
+
+\textbf{Key points:}
+\begin{itemize}
+    \item Timestep $\mathbf{e}_t$ is injected \alert{once} in the middle of the block
+    \item This happens at \alert{every ResBlock} throughout the UNet
+    \item The same timestep embedding $\mathbf{e}_t$ is shared across all blocks
+\end{itemize}
+
+\vspace{0.3cm}
+
+\begin{block}{Result}
+The entire network is conditioned on the noise level, allowing it to adapt its processing at every layer!
+\end{block}
+
+\end{frame}
+
+\begin{frame}{Self-Attention in UNet: Intuition}
+\textbf{What does it do?}
+
+\vspace{0.2cm}
+
+Each spatial location $(i,j)$ can \alert{attend to} (look at)
+\alert{all other locations} $(i',j')$ in the feature map.
+
+\vspace{0.5cm}
+
+\textbf{Why is it important for diffusion?}
+
+\vspace{0.2cm}
+
+\begin{itemize}
+    \item \textbf{Global coherence:} Ensures generated images are
+      consistent across the entire spatial extent.
+\vspace{0.3cm}
+    \item \textbf{Compositional generation:} Coordinates different parts of the
+      image (e.g., ``cat on the left, dog on the right'').
+\vspace{0.3cm}
+    \item \textbf{Complex relationships:} Models dependencies beyond local neighborhoods.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{Self-Attention in UNet: Mechanism}
+
+\textbf{Step 1:} Reshape $\mathbf{h}\in \mathbb{R}^{C \times H \times W}$ to $\mathbf{H} \in \mathbb{R}^{(HW) \times C}$ (treat spatial locations as tokens).
+
+\vspace{0.3cm}
+
+\textbf{Step 2:} Compute queries, keys, values:
+$$\mathbf{Q} = \mathbf{H}\mathbf{W}_Q, \quad \mathbf{K} = \mathbf{H}\mathbf{W}_K, \quad \mathbf{V} = \mathbf{H}\mathbf{W}_V$$
+
+\vspace{0.2cm}
+
+\textbf{Step 3:} Apply scaled dot-product attention:
+$$\mathbf{H}' = \text{Attention}(\mathbf{Q}, \mathbf{K}, \mathbf{V}) = \text{softmax}\left(\frac{\mathbf{Q}\mathbf{K}^T}{\sqrt{d_k}}\right)\mathbf{V}$$
+
+\vspace{0.2cm}
+
+\textbf{Step 4:} Reshape $\mathbf{H}'$ back to $\mathbb{R}^{C \times H \times W}$ and add residual:
+$$\mathbf{h}' = \text{Reshape}(\mathbf{H}') + \mathbf{h}$$
+
+\end{frame}
+
+\begin{frame}{Common Noise Schedules}
+
+\textbf{1. Linear Schedule} (Original DDPM)
+$$\beta_t = \beta_{\min} + \frac{t-1}{T-1}(\beta_{\max} - \beta_{\min})$$
+
+Typical values: $\beta_{\min} = 0.0001$, $\beta_{\max} = 0.02$, $T = 1000$
+
+\vspace{0.5cm}
+
+\textbf{2. Cosine Schedule} (Improved DDPM, Nichol \& Dhariwal 2021)
+$$\bar{\alpha}_t = \frac{f(t)}{f(0)}, \quad f(t) = \cos^2\left(\frac{t/T + s}{1+s} \cdot \frac{\pi}{2}\right)$$
+
+where $s = 0.008$ is a small offset.
+
+\vspace{0.5cm}
+
+\textbf{3. Other schedules:}
+\begin{itemize}
+    \item Quadratic, sigmoid, learned schedules, etc.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{How Schedules Affect $\bar{\alpha}_t$}
+
+\textbf{Recall:} We visualized $\bar{\alpha}_t$ decay in the forward process.
+
+\vspace{0.3cm}
+
+\textbf{Key insight:} The shape of this curve is determined by the noise schedule $\{\beta_1, \ldots, \beta_T\}$!
+
+\vspace{0.5cm}
+
+\begin{columns}
+\column{0.5\textwidth}
+\textbf{Linear Schedule:}
+$$\beta_t = \beta_{\min} + \frac{t-1}{T-1}(\beta_{\max} - \beta_{\min})$$
+
+\begin{itemize}
+    \item $\beta_t$ increases linearly
+\vspace{0.5cm}
+    \item $\bar{\alpha}_t$ drops faster early
+\vspace{0.5cm}
+    \item Can make early timesteps "too easy"
+\end{itemize}
+
+\column{0.5\textwidth}
+\textbf{Cosine Schedule:}
+$$\bar{\alpha}_t = \frac{f(t)}{f(0)}, \; f(t) = \cos^2(\cdots)$$
+
+\begin{itemize}
+    \item More gradual decline
+\vspace{0.5cm}
+    \item Better balanced difficulty
+\vspace{0.5cm}
+    \item Improved sample quality
+\end{itemize}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}{Why does the schedule matter?}
+
+\textbf{1. Training stability:}
+\begin{itemize}
+    \item Too aggressive (large $\beta_t$): Signal destroyed too quickly.
+    \item Too conservative (small $\beta_t$): Insufficient noise at $t=T$.
+\end{itemize}
+
+\vspace{0.4cm}
+
+\textbf{2. Perceptual quality:}
+\begin{itemize}
+    \item Early timesteps ($t$ large): Generate global structure.
+    \item Late timesteps ($t$ small): Refine details.
+    \item Good schedule ensures meaningful work at all stages.
+\end{itemize}
+
+\vspace{0.4cm}
+
+\begin{block}{Which one to use}
+The cosine schedule is now standard because it provides more balanced difficulty across timesteps, leading to better sample quality.
+\end{block}
+
+\end{frame}
+
+\begin{frame}{Schedule Design Principles}
+
+\textbf{Good noise schedule properties:}
+
+\vspace{0.3cm}
+
+\begin{enumerate}
+    \item \textbf{Smooth progression}: $\bar{\alpha}_t$ should decrease gradually.
+    
+    \vspace{0.3cm}
+    
+    \item \textbf{Endpoint constraints}: 
+    \begin{itemize}
+        \item $\bar{\alpha}_0 = 1$ (no noise at $t=0$).
+        \item $\bar{\alpha}_T \approx 0$ (pure noise at $t=T$).
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    
+    \item \textbf{Balanced difficulty}: Each timestep should contribute meaningfully to learning.
+    
+    \vspace{0.3cm}
+    
+    \item \textbf{Small steps}: $\beta_t$ should be small enough that $q(x_{t-1}|x_t, x_0)$ is well-approximated by a Gaussian.
+\end{enumerate}
+\vspace{0.3cm}
+
+\alert{Start with cosine schedule - it works well for
+most applications!}
+
+\end{frame}
+
+
+\begin{frame}{What did we learn?}
+
+\begin{enumerate}
+    \item \textbf{Forward Process:} Gradually destroy data by adding Gaussian noise.
+    $$x_t = \sqrt{\bar{\alpha}_t} x_0 + \sqrt{1-\bar{\alpha}_t} \epsilon$$
+    
+    \vspace{0.3cm}
+    
+    \item \textbf{Reverse Process:} Learn to denoise and generate data.
+    $$p_\theta(x_{t-1}|x_t) = \mathcal{N}(x_{t-1}; \mu_\theta(x_t, t), \beta_t I)$$
+    
+    \vspace{0.3cm}
+    
+    \item \textbf{Training:} Network learns to predict noise $\epsilon_\theta(x_t, t)$.
+    $$\mathcal{L} = \mathbb{E}\left[\|\epsilon - \epsilon_\theta(x_t, t)\|^2\right]$$
+    
+    \vspace{0.3cm}
+    
+    \item \textbf{Sampling:} Iteratively denoise from pure noise to data.
+\end{enumerate}
+
+\vspace{0.3cm}
+
+\begin{block}{Next Lecture}
+Stable Diffusion, text conditioning, and applications.
+\end{block}
+
+\end{frame}
+
+\end{document}

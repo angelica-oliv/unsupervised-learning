@@ -1,0 +1,56 @@
+# OS & Editor metadata
+.DS_Store
+**/.DS_Store
+.claude/
+**/.claude/
+.vscode/
+.idea/
+
+# Python & Jupyter caches
+__pycache__/
+**/__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+**/.ipynb_checkpoints/
+
+# LaTeX build artifacts
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.toc
+
+# Heavy model weights & cached feature arrays
+*.pth
+*.pt
+*.safetensors
+*.ckpt
+*.h5
+Project/outputs/features/*.npz
+Project/outputs/checkpoints/
+
+# Raw image datasets & training image folders (downloaded/generated automatically)
+Project/data/eurosat/
+Project/data/stl10_binary/
+**/MNIST/
+**/corel/
+Class 4 UnsupervisedFeatureLearningCNNs/data/
+ImageGenerationByGANs - Aula 7/cropped_faces/
+ImageGenerationByGANs - Aula 7/cropped_faces_male/
+ImageGenerationByGANs - Aula 7/cropped_faces_female/
+ImageGenerationByGANs - Aula 7/females/
+ImageGenerationByGANs - Aula 7/males/
+IntroductionToImageGeneration Class 6/personA/
+IntroductionToImageGeneration Class 6/personB/
+IntroductionToImageGeneration Class 6/cropped_faces_personA/
+IntroductionToImageGeneration Class 6/cropped_faces_personB/
+ImageGenerationByStableDiffusion - Class 9/training_data/
+ImageGenerationByStableDiffusion - Class 9/vae_model/
+ImageGenerationByStableDiffusion - Class 9/toys_model/
+
+# Duplicate downloaded spec PDF
+Project/mo433_project (1).pdf

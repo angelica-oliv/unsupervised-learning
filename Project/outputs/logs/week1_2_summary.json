@@ -1,0 +1,115 @@
+{
+  "dataset": "EuroSAT (64x64 RGB, 10 classes)",
+  "splits": {
+    "train": 21600,
+    "test": 5400,
+    "ablation_50pct": 10800
+  },
+  "architecture_profiles": {
+    "S_small": {
+      "params": {
+        "total": 1093140,
+        "trainable": 1093140,
+        "total_millions": 1.093,
+        "trainable_millions": 1.093
+      },
+      "flops": {
+        "flops_per_image": 436961280,
+        "mflops_per_image": 436.96,
+        "gflops_per_image": 0.437
+      },
+      "latency_b64": {
+        "batch_ms": 17.483,
+        "per_image_ms": 0.2732,
+        "batch_size": 64,
+        "img_per_sec": 3660.7
+      },
+      "input_resolution": 64,
+      "feat_dim": 160
+    },
+    "S_large": {
+      "params": {
+        "total": 4365480,
+        "trainable": 4365480,
+        "total_millions": 4.365,
+        "trainable_millions": 4.365
+      },
+      "flops": {
+        "flops_per_image": 1738997760,
+        "mflops_per_image": 1739.0,
+        "gflops_per_image": 1.739
+      },
+      "latency_b64": {
+        "batch_ms": 44.402,
+        "per_image_ms": 0.6938,
+        "batch_size": 64,
+        "img_per_sec": 1441.4
+      },
+      "input_resolution": 64,
+      "feat_dim": 320
+    },
+    "Teacher_DINO_ViTS16": {
+      "params": {
+        "total": 21665664,
+        "trainable": 0,
+        "total_millions": 21.666,
+        "trainable_millions": 0.0
+      },
+      "flops": {
+        "flops_per_image": 8481669120,
+        "mflops_per_image": 8481.67,
+        "gflops_per_image": 8.4817
+      },
+      "latency_b64": {
+        "batch_ms": 186.668,
+        "per_image_ms": 2.9167,
+        "batch_size": 64,
+        "img_per_sec": 342.9
+      },
+      "input_resolution": 224,
+      "feat_dim": 384
+    }
+  },
+  "teacher_sanity_check": {
+    "std": {
+      "mean_std": 0.038243215531110764,
+      "min_std": 0.013039263896644115,
+      "max_std": 0.12548567354679108,
+      "is_collapsed": false
+    },
+    "kmeans": {
+      "nmi": 0.747686180076171,
+      "ari": 0.6936697611113017
+    },
+    "knn_100pct_acc": 94.72
+  },
+  "rowA_random_baseline": {
+    "small": {
+      "seeds": [
+        42,
+        43,
+        44
+      ],
+      "knn_mean": 63.74,
+      "knn_std": 0.77,
+      "nmi_mean": 0.243
+    },
+    "large": {
+      "seeds": [
+        42,
+        43
+      ],
+      "knn_mean": 65.94,
+      "knn_std": 0.4,
+      "nmi_mean": 0.2378
+    }
+  },
+  "throughput_week2": {
+    "batch_size": 128,
+    "cpu_dataloader_2view_img_per_sec": 451.9,
+    "gpu_ssl_transform_2view_img_per_sec": 4669.6,
+    "rowB_step_S_small_img_per_sec": 329.1,
+    "rowB_step_S_large_img_per_sec": 153.7,
+    "teacher_224px_fp16_img_per_sec": 348.1
+  }
+}

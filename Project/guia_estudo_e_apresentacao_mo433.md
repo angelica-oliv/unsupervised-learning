@@ -1,0 +1,108 @@
+# Guia Completo de Estudo, Defesa e Apresentação — Projeto MO433
+**Título:** Destilação de Representações Não Supervisionadas em Modelos Convolucionais Compactos  
+**Disciplina:** MO433 — Aprendizado Não Supervisionado (IC/UNICAMP — Prof. Dr. Alexandre X. Falcão)
+
+---
+
+## 1. Resumo Executivo: A "História" do Seu Projeto em 60 Segundos
+
+Se o professor pedir para você resumir todo o projeto em 1 minuto no sábado, esta é a narrativa exata:
+
+> *"Neste trabalho investigamos se vale mais a pena obter uma ConvNet compacta (1,09M a 4,37M de parâmetros) em um domínio sem rótulos **destilando um Vision Transformer auto-supervisionado congelado** (Linha C: DINO ViT-S/16 de 21,67M parâmetros) ou **treinando a própria ConvNet diretamente do zero** com aprendizado auto-supervisionado (Linha B: VICReg), sob exatamente o mesmo orçamento de épocas, tamanho de lote e aumentações. Escolhemos o dataset de imagens de satélite **EuroSAT ($64\times 64$)** especificamente para eliminar qualquer viés de sobreposição com o pré-treino do professor no ImageNet-1k. Projetamos uma família própria de ConvNets residuais escalada apenas em largura ($S_{\text{small}}$ e $S_{\text{large}}$). Descobrimos três fatos centrais: **(1)** A destilação transfere até **99,2%** da acurácia linear do professor ($95,98\%$ vs. $96,80\%$) reduzindo parâmetros em **5$\times$ a 20$\times$** e latência em até **10,7$\times$**, vencendo o treino direto principalmente quando há pouquíssimos rótulos (1\% de rótulos: $+23,5$ p.p. de ganho); **(2)** Na ablação cruzando volume de dados não rotulados (50\% vs. 100\%) com o tamanho do estudante, comprovamos empiricamente a **Hipótese do Crossover**: o ganho $(C - B)$ cai de $+15,21$ p.p. ($S_{\text{small}}$, 50\% dados) para $+8,89$ p.p. ($S_{\text{large}}$, 100\% dados), mostrando que estudantes maiores com mais dados não rotulados fecham rapidamente a distância para a destilação; e **(3)** identificamos uma diferença geométrica fundamental entre VICReg (alta separabilidade linear de $87,1\%$, mas baixo agrupamento $k$-means NMI de $0,324$ devido à regularização isotrópica) e DINO/Destilação (aglomerados esféricos compactos com NMI de $0,742$)."*
+
+---
+
+## 2. Entendendo a Base Teórica (O Que Você Precisa Dominar)
+
+### 2.1 As Duas Grandes Famílias de Aprendizado Não Supervisionado
+1. **Baseados em Reconstrução (*Autoencoders*, MAE):**
+   - O codificador comprime a imagem (ou *patches* visíveis, no caso do *Masked Autoencoder* — MAE) e um decodificador reconstrói os pixels faltantes.
+   - **Limitação para sondagem linear (*probing*):** Como o modelo precisa preservar detalhes de baixo nível (cor, textura local) para reconstruir pixels, suas representações congeladas costumam ter desempenho fraco em $k$-NN e SVM Linear sem *fine-tuning* completo. Por isso o PDF alerta contra usar MAE como professor padrão.
+2. **Preditivos em Espaço Conjunto (*Joint-Embedding*: SimCLR, BYOL, DINO, VICReg, I-JEPA):**
+   - Nenhum pixel é reconstruído! Duas vistas aumentadas da mesma imagem passam por codificadores e o objetivo exige que seus vetores no espaço latente sejam próximos/predizíveis, evitando **colapso de representação** (quando a rede trapaceia emitindo o mesmo vetor constante para qualquer imagem).
+   - **Como cada método evita o colapso (ótimo tópico de arguição!):**
+     - **SimCLR:** Usa perda contrastiva (InfoNCE) empurrando para longe todos os outros exemplos do lote (*pares negativos*). Exige lotes gigantescos ($B \ge 1024$); em GPU doméstica com lote pequeno, fica fraco e faz a destilação parecer artificialmente melhor.
+     - **BYOL:** Elimina pares negativos usando um codificador-alvo atualizado por média móvel exponencial (EMA) + um preditor assimétrico. Porém, se o momento EMA ou o BatchNorm não estiverem perfeitamente calibrados, colapsa silenciosamente.
+     - **DINO (nosso Professor — Linha D):** Auto-destilação entre duas redes (estudante e professor EMA) com saída em distribuição de probabilidade (*softmax*). Evita colapso combinando **centralização** (*centering* — impede que uma dimensão domine tudo) e **aguçamento** (*sharpening* com temperatura baixa $\tau_t = 0,04$ — impede distribuição uniforme). Produz aglomerados semânticos excepcionais sob $k$-NN!
+     - **VICReg (nosso Estudante Direto — Linha B):** Não usa pares negativos nem rede EMA! Evita colapso diretamente na matriz de embeddings do lote $Z \in \mathbb{R}^{B \times d}$ combinando três termos:
+       $$\mathcal{L}_{\text{VICReg}}(Z, Z') = \underbrace{\lambda \, s(Z, Z')}_{\text{Invariância (MSE)}} + \underbrace{\mu \left(v(Z) + v(Z')\right)}_{\text{Variância ($\text{std} \ge 1$)}} + \underbrace{\nu \left(c(Z) + c(Z')\right)}_{\text{Covariância ($\text{cov}_{i \neq j} \to 0$)}}$$
+       com pesos padrão $\lambda = 25, \mu = 25, \nu = 1$.
+       - **Invariância $s(Z, Z')$:** Aproxima as duas vistas aumentadas da mesma imagem ($\|z_i - z'_i\|_2^2$).
+       - **Variância $v(Z)$:** Penaliza via *hinge loss* $\max(0, 1 - \sqrt{\text{Var}(z_{\cdot, j}) + \epsilon})$ qualquer dimensão cujo desvio padrão no lote caia abaixo de 1 — **impede colapso para um ponto constante**!
+       - **Covariância $c(Z)$:** Zera os termos fora da diagonal da matriz de covariância — **descorrelaciona as dimensões**, impedindo que todas codifiquem a mesma informação redundante!
+
+### 2.2 Destilação Não Supervisionada entre Arquiteturas (Linha C)
+- Na destilação clássica de Hinton et al. (2015), o estudante imita os *logits* suavizados por temperatura de um professor supervisionado.
+- Aqui (**destilação auto-supervisionada ViT $\to$ ConvNet**), **não existem rótulos nem logits de classes**! O professor DINO ViT-S/16 está congelado (`eval()`, `requires_grad=False`) e produz um vetor contínuo $f_T(x_{224}) \in \mathbb{R}^{384}$ (token `[CLS]`).
+- Nossa ConvNet estudante produz $f_S(x_{64}) \in \mathbb{R}^{d_S}$ ($160$ ou $320$). Como as dimensões e as geometrias indutivas diferem (atenção global de patches vs. convoluções locais), acoplamos um **projetor MLP temporário de 2 camadas** $g_\phi: \mathbb{R}^{d_S} \to \mathbb{R}^{2048} \to \mathbb{R}^{384}$ e minimizamos a distância de cosseno:
+  $$\mathcal{L}_{\text{distill}}(\tilde{x}) = 1 - \frac{\langle g_\phi(f_S(\tilde{x})), f_T(\text{upsample}_{224}(\tilde{x})) \rangle}{\|g_\phi(f_S(\tilde{x}))\|_2 \, \|f_T(\text{upsample}_{224}(\tilde{x}))\|_2}$$
+- **Regra de ouro:** Estudante e professor recebem **exatamente a mesma vista aumentada $\tilde{x}$** (apenas reamostrada bicubicamente de $64\times 64$ para $224\times 224$ na entrada do ViT), e **o projetor $g_\phi$ é jogado fora após o treino** — avaliamos apenas o backbone $f_S$ puro!
+
+---
+
+## 3. Escolhas de Design e Rigor Experimental (Por Que Nosso Experimento é Justo)
+
+### 3.1 Por que escolhemos o EuroSAT ($64 \times 64$) em vez do STL-10?
+- Na Seção 4.2 (pág. 13 do PDF), o Prof. Falcão alerta explicitamente: *checkpoints públicos como o DINO foram pré-treinados no ImageNet-1k, e as imagens do STL-10/Imagenette vêm do próprio ImageNet — o que favorece artificialmente as Linhas C e D*.
+- O **EuroSAT** (27.000 imagens RGB do satélite Sentinel-2 em 10 classes de cobertura terrestre) é um domínio aéreo/orbital totalmente distinto de fotos naturais centradas em objetos do ImageNet-1k. Logo, o excelente resultado de C e D comprova **transferência genuína fora do domínio** (*out-of-domain*) sem nenhum vazamento!
+
+### 3.2 Justificativa Completa da Família `StudentConvNet`
+1. **Stem $3\times 3$ com `stride=1` e sem `MaxPool`:** Uma ResNet padrão começa com `Conv 7x7 (stride=2)` + `MaxPool (stride=2)`, reduzindo $64\times 64$ imediatamente para $16\times 16$ e destruindo 93,75% dos pixels antes do primeiro bloco residual! Nosso stem preserva $64\times 64$ integralmente no Estágio 1 ($64 \to 64 \to 32 \to 16 \to 8 \to 1$).
+2. **Blocos Residuais + `BatchNorm2d` + `GELU`:** Atalhos residuais evitam degradação de gradiente; `GELU` evita neurônios mortos da ReLU e harmoniza a curvatura funcional com o professor ViT.
+3. **Regra Única de Escala (Largura $2\times$):**
+   - $S_{\text{small}}$ (`base_channels=20`): canais `[20, 40, 80, 160]` $\to$ `1,093M` parâmetros, `437,0M` FLOPs/img, `17,48 ms` por lote de 64.
+   - $S_{\text{large}}$ (`base_channels=40`): canais `[40, 80, 160, 320]` $\to$ `4,365M` parâmetros ($4\times$ parâmetros e FLOPs porque dobrar canais de entrada e saída multiplica pesos convolucionais $C_{\text{in}}\times C_{\text{out}}$ por $2\times 2 = 4$!), `1.739,0M` FLOPs/img, `44,40 ms` por lote de 64.
+   - Nenhuma outra variável arquitetural mudou entre os dois!
+
+### 3.3 Os 5 Cuidados de Justiça Experimental (*Fairness Checklist*)
+1. **Linha A com `BatchNorm` em `eval()`:** Se deixássemos em `train()`, a normalização por lote misturaria informação entre imagens do lote de teste. Em `eval()`, usa média $0$ e variância $1$ fixas.
+2. **Separação Rígida de Transformações:** Aumentações estocásticas fortes (`GPUSSLTransform`: $4.669,6$ img/s na GPU M3 Pro) *apenas* no treino de B e C; transformação 100% determinística na extração de todas as características.
+3. **Subamostras Congeladas (`label_subsets.pkl`):** Todos os modelos (A, B, C, D) são avaliados exatamente nos mesmos 3 sorteios estratificados em 1%, 10%, 50% e 100%.
+4. **Pré-processamento sem Vazamento:** Normalização L2 por amostra + `StandardScaler` ajustado **exclusivamente** no subconjunto de treino da sonda (jamais tocando nos 5.400 exemplos de teste!).
+5. **Hiperparâmetros da SVM Congelados por CV Única:** Ajustados uma única vez via validação cruzada de 5 dobras dentro do treino na Linha B ($S_{\text{small}}$, `seed=42`, 100% rótulos $\to$ `C_linear = 1.0`, `C_rbf = 10.0, gamma = 'scale'`) e congelados para A, B, C e D. Assim medimos **qualidade da representação**, e não esforço de ajuste!
+
+---
+
+## 4. Guia de Leitura dos Nossos Resultados e Gráficos
+
+### Tabela Rápida para Memorizar para o Sábado (SVM Linear — 100% Dados Não Rotulados)
+| Configuração | Parâm. | Latência ($B=64$) | 1% Rótulos | 10% Rótulos | 100% Rótulos | $k$-Means NMI |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **A ($S_{\text{small}}$ Aleatório)** | 1,09M | 17,5 ms | 50,1% | 60,8% | 64,6% | 0,243 |
+| **B ($S_{\text{small}}$ VICReg)** | 1,09M | 17,5 ms | 65,1% | 77,5% | 81,6% | 0,280 |
+| **C ($S_{\text{small}}$ Destilado)** | 1,09M | 17,5 ms | **88,5%** | **92,4%** | **95,5%** | **0,711** |
+| **A ($S_{\text{large}}$ Aleatório)** | 4,37M | 44,4 ms | 51,7% | 64,6% | 70,8% | 0,238 |
+| **B ($S_{\text{large}}$ VICReg)** | 4,37M | 44,4 ms | 69,5% | 82,1% | 87,1% | 0,324 |
+| **C ($S_{\text{large}}$ Destilado)** | 4,37M | 44,4 ms | **89,9%** | **93,6%** | **96,0%** | **0,742** |
+| **D (Professor DINO ViT-S/16)** | 21,67M | 186,7 ms | 88,9% | 93,5% | 96,8% | 0,748 |
+
+### O Que Cada Figura Mostra (Roteiro de Explicação Visual)
+1. **Figura 1 (`curva_eficiencia_rotulos.pdf`):**
+   - Mostra o salto do pré-treino direto (`B > A` em $+16$ a $+17$ p.p.) e o salto adicional da destilação (`C > B`), que cola na curva tracejada do professor `D`.
+   - Destaque o extremo esquerdo (**1% de rótulos**, ~21 imagens por classe): enquanto o VICReg cai para 65%–70%, o estudante destilado mantém **88,5%–89,9%**!
+2. **Figura 2 (`painel_tsne_4linhas.pdf`):**
+   - A prova visual mais intuitiva do trabalho: em `A` as classes estão misturadas; em `B` surgem estruturas contínuas mas difusas (`NMI = 0,280`); em `C` surgem **10 ilhas semânticas nítidas** (`NMI = 0,711`), espelhando fielmente a geometria do professor `D` (`NMI = 0,748`).
+3. **Figura 3 (`ganho_c_vs_b_parametros.pdf`):**
+   - **Painel esquerdo:** Todas as curvas de ganho $(C - B)$ descem quando passamos de $S_{\text{small}}$ (1,09M) para $S_{\text{large}}$ (4,37M).
+   - **Painel direito (Ablação 50% vs. 100%):** Com 50% dos dados não rotulados (linhas tracejadas), a curva é alta e quase horizontal ($S_{\text{large}}$ não consegue explorar sua capacidade extra sem dados!). Com 100% dos dados (linhas contínuas), a curva inclina fortemente para baixo ($+13,90 \to +8,89$ p.p.), provando a interação **capacidade $\times$ dados** da Hipótese do Crossover!
+4. **Figura 4 (`convergencia_e_custo.pdf`):**
+   - Mostra que todas as execuções convergiram suavemente sem instabilidade, e curiosamente que para $S_{\text{large}}$ a Linha C ($43,3$ min) foi até ligeiramente mais rápida localmente que a Linha B ($46,7$ min), pois o VICReg precisa propagar e retropropagar **duas** vistas na ConvNet larga, enquanto a destilação propaga apenas **uma** vista na ConvNet + uma passagem congelada `fp16` no professor!
+
+---
+
+## 5. Perguntas Prováveis de Arguição (Q&A) e Como Responder com Segurança
+
+### P1: *"Se a Linha C ganhou da Linha B em todos os pontos, então a Hipótese do Crossover foi refutada?"*
+- **Resposta:** Não! A hipótese afirma que o ponto de crossover é uma função conjunta de *(tamanho do estudante, volume de dados, orçamento de épocas e método em B)*. Sob um orçamento enxuto de GPU doméstica (20 épocas = 3.360 passos), $B$ ainda está na região antes do cruzamento (métodos *joint-embedding* do zero costumam exigir 200–800 épocas para saturar). Porém, **a derivada prevista pela hipótese foi plenamente confirmada**: ao dobrar dados não rotulados ($50\% \to 100\%$) e quadruplicar parâmetros ($1,09\text{M} \to 4,37\text{M}$), o ganho $(C - B)$ caiu de $+15,21$ p.p. para $+8,89$ p.p. (redução muito maior que o desvio padrão entre sementes).
+
+### P2: *"Por que na Linha B ($S_{\text{large}}$) a SVM Linear chegou a ótimos 87,1%, mas o $k$-means NMI ficou em apenas 0,324 (perto do aleatório 0,238), enquanto na Linha C deu 0,742?"*
+- **Resposta:** Excelente ponto! Isso decorre diretamente da geometria da perda do **VICReg**: os termos de variância ($\mu=25$) e covariância ($\nu=1$) forçam todas as 320 dimensões a terem variância unitária e correlação zero — como uma "esfera branca" isotrópica. Assim, variações de brilho, estação do ano ou textura irrelevantes para as 10 classes ocupam dimensões com o mesmo peso energético que as dimensões semânticas. A **SVM Linear supervisionada** aprende pesos zero para as dimensões de ruído e separa hiperplanos facilmente ($87,1\%$). Já o **$k$-means não supervisionado** calcula distâncias usando todas as 320 coordenadas com pesos iguais, sendo contaminado pelas dimensões não semânticas. Em contraste, o **DINO** usa *sharpening* em distribuição categórica, colapsando intra-classe em protótipos angulares compactos — e a Linha C herda essa geometria clusterizada!
+
+### P3: *"Posso atribuir a diferença entre C e B exclusivamente ao uso de um professor maior?"*
+- **Resposta:** Não exclusivamente — e destacamos essa ressalva no relatório! No setup padrão (professor DINO ViT e estudante direto VICReg), C e B diferem em **duas** coisas simultaneamente: (1) a fonte do sinal (um professor ViT pré-treinado em 1,28M imagens do ImageNet vs. auto-supervisão apenas nas 21,6k imagens locais) e (2) a função objetivo em si (alinhamento cosseno vs. VICReg).
+
+### P4: *"Contando o custo de pré-treinar o professor, a destilação valeu a pena?"*
+- **Resposta:** Depende de quem paga pelo professor! Pré-treinar o DINO ViT-S/16 custou ~960 GPU-horas de V100 no artigo original. Se tivéssemos que treinar o professor do zero só para comprimi-lo em um único estudante, gastaríamos ~960,5 GPU-h contra 0,36 GPU-h do treino direto — **não valeria a pena**. Mas na prática científica e industrial reutilizamos um *checkpoint* público cujo custo já foi amortizado globalmente (custo marginal zero para nós), gastando apenas ~31 a 43 minutos locais para ganhar $+9$ a $+23,5$ p.p. de acurácia e comprimir a latência do ViT em até $10,7\times$!
+
+### P5: *"Como vocês garantiram que não houve vazamento de dados no EuroSAT e nas sondas?"*
+- **Resposta:** Três travas rígidas no código: (1) separamos 20% (5.400 imagens) como teste retido antes de qualquer etapa (`eurosat_splits.pkl`) e nunca tocamos nele nem no treino nem na escolha de $C/\gamma$ da SVM; (2) os DataLoaders das Linhas B e C sequer carregam o vetor de rótulos; e (3) o `StandardScaler` é ajustado (`fit`) exclusivamente nos índices da fração de treino avaliada e apenas aplicado (`transform`) no teste.

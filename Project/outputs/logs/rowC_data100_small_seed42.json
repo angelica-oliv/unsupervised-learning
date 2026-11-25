@@ -1,0 +1,118 @@
+{
+  "row": "C",
+  "method": "CosineDistillation_DINO_ViTS16",
+  "variant": "small",
+  "seed": 42,
+  "num_unlabeled": 21600,
+  "epochs": 20,
+  "batch_size": 128,
+  "steps_per_epoch": 168,
+  "total_steps": 3360,
+  "total_seconds": 1871.2,
+  "teacher_forward_seconds": 1299.74,
+  "student_only_seconds": 571.46,
+  "gpu_hours": 0.51978,
+  "teacher_gpu_hours": 0.36104,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 0.24919,
+      "seconds": 93.48
+    },
+    {
+      "epoch": 2,
+      "loss": 0.18211,
+      "seconds": 93.62
+    },
+    {
+      "epoch": 3,
+      "loss": 0.16159,
+      "seconds": 93.53
+    },
+    {
+      "epoch": 4,
+      "loss": 0.14586,
+      "seconds": 93.51
+    },
+    {
+      "epoch": 5,
+      "loss": 0.13559,
+      "seconds": 93.52
+    },
+    {
+      "epoch": 6,
+      "loss": 0.12852,
+      "seconds": 93.55
+    },
+    {
+      "epoch": 7,
+      "loss": 0.12143,
+      "seconds": 93.46
+    },
+    {
+      "epoch": 8,
+      "loss": 0.11715,
+      "seconds": 93.63
+    },
+    {
+      "epoch": 9,
+      "loss": 0.11418,
+      "seconds": 93.57
+    },
+    {
+      "epoch": 10,
+      "loss": 0.11011,
+      "seconds": 93.54
+    },
+    {
+      "epoch": 11,
+      "loss": 0.10627,
+      "seconds": 93.62
+    },
+    {
+      "epoch": 12,
+      "loss": 0.10394,
+      "seconds": 93.61
+    },
+    {
+      "epoch": 13,
+      "loss": 0.10092,
+      "seconds": 93.59
+    },
+    {
+      "epoch": 14,
+      "loss": 0.09887,
+      "seconds": 93.51
+    },
+    {
+      "epoch": 15,
+      "loss": 0.09718,
+      "seconds": 93.55
+    },
+    {
+      "epoch": 16,
+      "loss": 0.09613,
+      "seconds": 93.48
+    },
+    {
+      "epoch": 17,
+      "loss": 0.09434,
+      "seconds": 93.55
+    },
+    {
+      "epoch": 18,
+      "loss": 0.09399,
+      "seconds": 93.62
+    },
+    {
+      "epoch": 19,
+      "loss": 0.09311,
+      "seconds": 93.62
+    },
+    {
+      "epoch": 20,
+      "loss": 0.09355,
+      "seconds": 93.63
+    }
+  ]
+}

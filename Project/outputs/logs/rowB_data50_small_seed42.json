@@ -1,0 +1,115 @@
+{
+  "row": "B",
+  "method": "VICReg",
+  "variant": "small",
+  "seed": 42,
+  "num_unlabeled": 10800,
+  "epochs": 20,
+  "batch_size": 128,
+  "steps_per_epoch": 84,
+  "total_steps": 1680,
+  "total_seconds": 637.99,
+  "gpu_hours": 0.17722,
+  "history": [
+    {
+      "epoch": 1,
+      "loss": 26.99133,
+      "seconds": 32.27
+    },
+    {
+      "epoch": 2,
+      "loss": 21.61955,
+      "seconds": 31.87
+    },
+    {
+      "epoch": 3,
+      "loss": 21.30789,
+      "seconds": 31.82
+    },
+    {
+      "epoch": 4,
+      "loss": 21.00265,
+      "seconds": 32.0
+    },
+    {
+      "epoch": 5,
+      "loss": 20.73311,
+      "seconds": 31.9
+    },
+    {
+      "epoch": 6,
+      "loss": 20.58016,
+      "seconds": 31.82
+    },
+    {
+      "epoch": 7,
+      "loss": 20.45479,
+      "seconds": 31.98
+    },
+    {
+      "epoch": 8,
+      "loss": 20.36118,
+      "seconds": 31.9
+    },
+    {
+      "epoch": 9,
+      "loss": 20.32493,
+      "seconds": 31.9
+    },
+    {
+      "epoch": 10,
+      "loss": 20.22362,
+      "seconds": 31.82
+    },
+    {
+      "epoch": 11,
+      "loss": 20.18746,
+      "seconds": 31.9
+    },
+    {
+      "epoch": 12,
+      "loss": 20.12543,
+      "seconds": 31.85
+    },
+    {
+      "epoch": 13,
+      "loss": 20.08491,
+      "seconds": 31.87
+    },
+    {
+      "epoch": 14,
+      "loss": 20.03745,
+      "seconds": 31.81
+    },
+    {
+      "epoch": 15,
+      "loss": 19.99618,
+      "seconds": 31.92
+    },
+    {
+      "epoch": 16,
+      "loss": 19.95458,
+      "seconds": 31.82
+    },
+    {
+      "epoch": 17,
+      "loss": 19.94625,
+      "seconds": 31.92
+    },
+    {
+      "epoch": 18,
+      "loss": 19.94944,
+      "seconds": 31.87
+    },
+    {
+      "epoch": 19,
+      "loss": 19.95738,
+      "seconds": 31.9
+    },
+    {
+      "epoch": 20,
+      "loss": 19.93152,
+      "seconds": 31.86
+    }
+  ]
+}

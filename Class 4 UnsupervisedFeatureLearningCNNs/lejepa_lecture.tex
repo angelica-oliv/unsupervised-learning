@@ -1,0 +1,980 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{graphicx}
+\usepackage{hyperref}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{geometry}
+\usepackage{fancyhdr}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning}
+
+\geometry{margin=1in}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    filecolor=magenta,      
+    urlcolor=cyan,
+    pdftitle={LeJEPA: A Comprehensive Discussion},
+    pdfpagemode=FullScreen,
+}
+
+\definecolor{theoremcolor}{RGB}{44,90,160}
+\definecolor{examplecolor}{RGB}{70,130,180}
+\definecolor{notecolor}{RGB}{255,140,0}
+
+\newtcolorbox{theorembox}{
+    colback=theoremcolor!5,
+    colframe=theoremcolor,
+    fonttitle=\bfseries,
+    title=Theorem
+}
+
+\newtcolorbox{definitionbox}{
+    colback=blue!5,
+    colframe=blue!75!black,
+    fonttitle=\bfseries,
+    title=Definition
+}
+
+\newtcolorbox{examplebox}{
+    colback=examplecolor!5,
+    colframe=examplecolor,
+    fonttitle=\bfseries,
+    title=Example
+}
+
+\newtcolorbox{notebox}{
+    colback=notecolor!5,
+    colframe=notecolor,
+    fonttitle=\bfseries,
+    title=Note
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{LeJEPA: Lecture Notes}
+\lhead{\leftmark}
+\cfoot{\thepage}
+
+\title{\Huge\textbf{LeJEPA: A Comprehensive Discussion} \\
+\Large Provable and Scalable Self-Supervised Learning \\
+\large Lecture Notes and Technical Analysis}
+\author{Based on arXiv:2511.08544}
+\date{November 2025}
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+This document provides a comprehensive discussion of LeJEPA (Lean Joint-Embedding Predictive Architecture), a theoretically grounded approach to self-supervised learning. We cover the mathematical foundations, algorithmic details, hyperparameter considerations, practical applications, and comparisons with supervised contrastive learning. The document is structured as lecture notes, providing both theoretical insights and practical guidance for implementation.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\section{Introduction to LeJEPA}
+
+\subsection{What is LeJEPA?}
+
+\textbf{LeJEPA} stands for \textbf{Lean Joint-Embedding Predictive Architecture}. It is a self-supervised learning method presented in a recent paper (November 2025, arXiv:2511.08544) that provides a theoretically grounded approach to learning visual representations without labels.
+
+\subsection{Motivation: Why Do We Need LeJEPA?}
+
+Self-supervised learning has been tremendously successful, but there is a fundamental problem: current methods like SimCLR, BYOL, and even I-JEPA rely heavily on \textbf{heuristics}---tricks that work in practice but lack theoretical justification:
+
+\begin{itemize}
+    \item Stop-gradient operations
+    \item Momentum encoders (teacher-student architectures)
+    \item Carefully tuned learning rate schedules
+    \item Ad-hoc regularization terms
+\end{itemize}
+
+\begin{tcolorbox}[colback=blue!5!white,colframe=blue!75!black,title=Central Question]
+Can we design a self-supervised learning method that is \textbf{theoretically principled} AND \textbf{practically effective}?
+\end{tcolorbox}
+
+\subsection{Key Innovations}
+
+LeJEPA makes two major contributions:
+
+\begin{enumerate}[leftmargin=*]
+    \item \textbf{Theoretical Foundation:} The paper proves that embeddings should follow an \textit{isotropic Gaussian distribution} to minimize downstream prediction risk.
+    
+    \item \textbf{SIGReg (Sketched Isotropic Gaussian Regularization):} A novel objective that constrains embeddings to reach the ideal isotropic Gaussian distribution using random sketching for computational efficiency.
+\end{enumerate}
+
+\subsection{Main Advantages}
+
+\begin{itemize}[leftmargin=*]
+    \item \textbf{Simplicity:} Only one trade-off hyperparameter to tune
+    \item \textbf{Efficiency:} Linear time and memory complexity
+    \item \textbf{No heuristics needed:} Eliminates stop-gradient, teacher-student networks, or hyperparameter scheduling
+    \item \textbf{Stable:} Works consistently across different architectures (ResNets, ViTs, ConvNets) and domains
+    \item \textbf{Minimal code:} Can be implemented in approximately 50 lines of code
+    \item \textbf{Strong performance:} Achieves 79\% accuracy on ImageNet-1K linear evaluation with ViT-H/14
+\end{itemize}
+
+\newpage
+\section{Mathematical Foundation}
+
+\subsection{Background: Joint-Embedding Predictive Architectures (JEPAs)}
+
+Let us begin by understanding what a JEPA is. The basic idea is elegant:
+
+\begin{definitionbox}
+\textbf{JEPA Setup:}
+\begin{itemize}
+    \item Input: $x$ (e.g., an image)
+    \item Two views: $x_1$ and $x_2$ (different crops or augmentations)
+    \item Encoder: $f_\theta : \mathcal{X} \to \mathbb{R}^d$ maps inputs to embeddings
+    \item Embeddings: $z_1 = f_\theta(x_1)$ and $z_2 = f_\theta(x_2)$
+    \item Predictor: $g_\phi : \mathbb{R}^d \to \mathbb{R}^d$ predicts one embedding from another
+    \item Prediction: $\hat{z}_2 = g_\phi(z_1)$
+\end{itemize}
+\end{definitionbox}
+
+\textbf{Objective:} Minimize the prediction error:
+\begin{equation}
+    \mathcal{L}_{\text{pred}} = \|z_2 - \hat{z}_2\|^2
+\end{equation}
+
+\begin{notebox}
+\textbf{The Collapse Problem:} Without careful design, this objective trivially collapses. The encoder can learn to map everything to zero (or a constant vector). Then the predictor also outputs that constant, and the loss is minimized---but nothing useful has been learned!
+\end{notebox}
+
+\subsection{The Core Theoretical Contribution}
+
+Here is where LeJEPA makes its first major contribution. The authors ask:
+
+\begin{center}
+\textit{``What distribution should the embeddings follow to minimize downstream task risk?''}
+\end{center}
+
+\begin{theorembox}
+\textbf{Optimal Embedding Distribution (Informal):}
+
+The optimal distribution for embeddings is an \textbf{isotropic Gaussian}:
+\begin{equation}
+    z \sim \mathcal{N}(0, \sigma^2 I)
+\end{equation}
+where $I$ is the identity matrix.
+\end{theorembox}
+
+\subsubsection{What Does ``Isotropic'' Mean?}
+
+An isotropic Gaussian has the following properties:
+\begin{itemize}
+    \item \textbf{Zero mean:} $\mathbb{E}[z] = 0$
+    \item \textbf{Equal variance:} $\text{Var}(z_i) = \sigma^2$ for all dimensions $i$
+    \item \textbf{Uncorrelated dimensions:} $\text{Cov}(z_i, z_j) = 0$ for $i \neq j$
+\end{itemize}
+
+Equivalently, the covariance matrix is:
+\begin{equation}
+    \text{Cov}(z) = \sigma^2 I
+\end{equation}
+
+\textbf{Intuition:} This maximizes the ``information capacity'' of the embedding space while avoiding collapse. Each dimension carries equal information, and there is no redundancy between dimensions.
+
+\newpage
+\section{The LeJEPA Algorithm}
+
+\subsection{Complete Objective Function}
+
+The complete LeJEPA objective combines prediction and regularization:
+
+\begin{equation}
+    \boxed{\mathcal{L}_{\text{LeJEPA}} = \mathcal{L}_{\text{pred}} + \lambda \cdot \mathcal{L}_{\text{SIGReg}}}
+\end{equation}
+
+where $\lambda$ is our single hyperparameter controlling the trade-off.
+
+\subsection{Part 1: Prediction Loss}
+
+The prediction loss is standard:
+\begin{equation}
+    \mathcal{L}_{\text{pred}} = \mathbb{E}_{x_1, x_2} \left[\|f_\theta(x_2) - g_\phi(f_\theta(x_1))\|^2\right]
+\end{equation}
+
+This encourages the predictor to accurately predict one view's embedding from another view's embedding.
+
+\subsection{Part 2: SIGReg --- The Key Innovation}
+
+Now, how do we enforce the isotropic Gaussian constraint? We need to ensure:
+\begin{enumerate}
+    \item \textbf{Zero mean:} $\mathbb{E}[z] = 0$
+    \item \textbf{Isotropic covariance:} $\mathbb{E}[zz^T] = \sigma^2 I$
+\end{enumerate}
+
+\subsubsection{The Naive Approach}
+
+Compute the empirical covariance matrix of a batch and penalize deviation from $\sigma^2 I$. However, this is \textbf{computationally expensive}---it requires $O(d^2)$ operations where $d$ is the embedding dimension.
+
+\subsubsection{SIGReg Solution: Random Sketching}
+
+Instead of computing the full covariance, we project embeddings onto random directions:
+
+\begin{algorithm}
+\caption{Random Sketching for Covariance Estimation}
+\begin{algorithmic}[1]
+\State Sample random unit vectors $u_1, \ldots, u_k \sim \mathcal{N}(0, I)$ (normalized)
+\For{each embedding $z$}
+    \State Compute projections: $p_i = u_i^T z$ for $i = 1, \ldots, k$
+\EndFor
+\State Enforce that these projections have the right statistics
+\end{algorithmic}
+\end{algorithm}
+
+\textbf{The SIGReg Loss:}
+\begin{equation}
+    \mathcal{L}_{\text{SIGReg}} = \sum_{i=1}^{k} \left(\mathbb{E}[p_i^2] - \sigma^2\right)^2 + \sum_{i \neq j} \left(\mathbb{E}[p_i p_j]\right)^2
+\end{equation}
+
+where:
+\begin{itemize}
+    \item The first term enforces equal variance in all directions
+    \item The second term enforces uncorrelatedness between directions
+\end{itemize}
+
+\begin{notebox}
+\textbf{Complexity:} This is $O(kd)$ where $k \ll d$, giving us \textbf{linear complexity}! This is a dramatic improvement over the naive $O(d^2)$ approach.
+\end{notebox}
+
+\subsection{The Complete Training Algorithm}
+
+\begin{algorithm}
+\caption{LeJEPA Training}
+\begin{algorithmic}[1]
+\For{each training iteration}
+    \State Sample a batch of inputs $\{x_i\}_{i=1}^N$
+    \State Create two views for each: $\{(x_i^1, x_i^2)\}_{i=1}^N$
+    \State Encode both views: $z_i^1 = f_\theta(x_i^1)$, $z_i^2 = f_\theta(x_i^2)$
+    \State Predict: $\hat{z}_i^2 = g_\phi(z_i^1)$
+    \State Compute prediction loss: $\mathcal{L}_{\text{pred}} = \frac{1}{N} \sum_{i=1}^N \|z_i^2 - \hat{z}_i^2\|^2$
+    \State Sample random unit vectors $\{u_j\}_{j=1}^k$
+    \State Project embeddings: $p_{ij} = u_j^T z_i^1$ for all $i, j$
+    \State Compute SIGReg: 
+    \Statex \qquad $\mathcal{L}_{\text{SIG}} = \sum_j \left(\frac{1}{N}\sum_i p_{ij}^2 - \sigma^2\right)^2 + \sum_{j \neq \ell} \left(\frac{1}{N}\sum_i p_{ij} p_{i\ell}\right)^2$
+    \State Total loss: $\mathcal{L} = \mathcal{L}_{\text{pred}} + \lambda \cdot \mathcal{L}_{\text{SIG}}$
+    \State Update $\theta, \phi$ via gradient descent
+\EndFor
+\end{algorithmic}
+\end{algorithm}
+
+\newpage
+\section{Theoretical Contributions and Guarantees}
+
+\subsection{Why Isotropic Gaussian is Optimal}
+
+The authors prove several important results:
+
+\begin{theorembox}
+\textbf{Theorem (Informal):} If embeddings follow an isotropic Gaussian distribution, then for downstream tasks using linear probes, the expected risk is minimized when the embedding dimension equals the intrinsic dimensionality of the data.
+\end{theorembox}
+
+\textbf{Key insight:} The isotropic constraint prevents:
+\begin{itemize}
+    \item \textbf{Dimensional collapse:} Some dimensions going to zero
+    \item \textbf{Correlation collapse:} Dimensions becoming redundant
+    \item \textbf{Complete collapse:} Everything mapping to a constant
+\end{itemize}
+
+\subsection{Advantages Over Existing Methods}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lccc@{}}
+\toprule
+\textbf{Feature} & \textbf{VICReg/Barlow} & \textbf{I-JEPA} & \textbf{LeJEPA} \\ \midrule
+Stop-gradient & No & Yes & \textbf{No} \\
+Teacher-student & No & Yes & \textbf{No} \\
+Hyperparameters & Many & Many & \textbf{One ($\lambda$)} \\
+Theory & Limited & None & \textbf{Complete} \\
+Complexity & $O(d^2)$ & $O(d^2)$ & \textbf{$O(kd)$} \\ \bottomrule
+\end{tabular}
+\caption{Comparison of self-supervised learning methods}
+\end{table}
+
+\textbf{The beauty:} By understanding the right objective theoretically, the authors eliminated the need for heuristics!
+
+\subsection{Empirical Results}
+
+On ImageNet-1K with ViT-H/14 (linear evaluation with frozen backbone):
+\begin{itemize}
+    \item \textbf{79\% top-1 accuracy}
+    \item Stable across 60+ architecture combinations
+    \item Works with ResNets, ViTs, ConvNets
+    \item Scales efficiently to large models
+\end{itemize}
+
+\newpage
+\section{Hyperparameter Discussion}
+
+\subsection{The Role of $\sigma$ (Target Variance)}
+
+$\sigma$ represents the \textbf{target variance} for the embeddings. Importantly:
+
+\begin{notebox}
+$\sigma$ is \textbf{NOT a free parameter} that you need to tune. It is typically \textbf{fixed to 1}.
+\end{notebox}
+
+\subsubsection{Why the Actual Value Doesn't Matter}
+
+The actual value of $\sigma$ doesn't matter for optimization because:
+
+\begin{enumerate}
+    \item What we enforce is that all directions have the \textbf{same} variance (isotropy)
+    \item The dimensions are \textbf{uncorrelated}
+    \item The actual scale gets absorbed by the network's learned weights and the predictor
+\end{enumerate}
+
+Since the embeddings $z$ are learned, and the predictor $g_\phi$ is also learned, the actual scale doesn't matter. The network will naturally find the right scale through the balance between the prediction loss and the SIGReg loss.
+
+\subsubsection{Could $\sigma$ Be Learnable?}
+
+Technically yes, but it would create problems:
+
+\textbf{The Scale Invariance Problem:} If both embeddings $z$ (through $\theta$) and $\sigma$ are learnable:
+\begin{itemize}
+    \item The network could scale embeddings: $z \to \alpha z$
+    \item And simultaneously adjust: $\sigma \to \alpha \sigma$
+    \item The SIGReg loss stays the same!
+    \item But the prediction loss changes: $\mathcal{L}_{\text{pred}} \to \alpha^2 \mathcal{L}_{\text{pred}}$
+\end{itemize}
+
+\textbf{The Collapse Direction:} The optimizer could exploit this by making $\sigma \to 0$ (or $z \to 0$), driving both losses to zero---resulting in collapse to zero embeddings!
+
+\textbf{Conclusion:} $\sigma$ is fixed (typically to 1) to prevent degenerate solutions and maintain the ``one hyperparameter'' elegance.
+
+\subsection{The Trade-off Parameter $\lambda$}
+
+Recall our total loss:
+\begin{equation}
+    \mathcal{L}_{\text{LeJEPA}} = \mathcal{L}_{\text{pred}} + \lambda \cdot \mathcal{L}_{\text{SIGReg}}
+\end{equation}
+
+$\lambda$ controls the trade-off between:
+\begin{itemize}
+    \item \textbf{Prediction accuracy:} Making $\hat{z}_2$ close to $z_2$
+    \item \textbf{Embedding regularity:} Enforcing isotropic Gaussian structure
+\end{itemize}
+
+\subsubsection{What Happens at Extremes?}
+
+\textbf{$\lambda \to 0$ (Too small):}
+\begin{itemize}
+    \item SIGReg has no effect
+    \item The model focuses only on prediction
+    \item \textbf{Risk:} Dimensional collapse or correlation collapse
+\end{itemize}
+
+\textbf{$\lambda \to \infty$ (Too large):}
+\begin{itemize}
+    \item SIGReg dominates completely
+    \item Embeddings forced to be isotropic Gaussian regardless of predictive utility
+    \item \textbf{Risk:} Embeddings become too ``generic'' and lose task-relevant structure
+\end{itemize}
+
+\subsubsection{The ``Goldilocks Zone''}
+
+You want $\lambda$ large enough to prevent collapse, but small enough that the prediction task still shapes meaningful structure.
+
+\subsubsection{Practical Recommendations}
+
+\begin{tcolorbox}[colback=green!5!white,colframe=green!75!black,title=Recommended Values]
+\begin{itemize}
+    \item \textbf{Expected range:} $\lambda \in [0.01, 1.0]$
+    \item \textbf{Starting point:} $\lambda = 0.1$
+    \item \textbf{Search strategy:} Try $\{0.05, 0.1, 0.5\}$ in a quick sweep
+    \item \textbf{Selection criterion:} Pick the value with best linear probe accuracy
+\end{itemize}
+\end{tcolorbox}
+
+\begin{notebox}
+The paper emphasizes that LeJEPA is \textbf{``stable across hyperparameters''}. This means the performance curve w.r.t.\ $\lambda$ should be relatively flat over a reasonable range. You don't need to tune $\lambda$ to three decimal places!
+\end{notebox}
+
+\newpage
+\section{Practical Applications and Use Cases}
+
+\subsection{The Pre-training Paradigm}
+
+LeJEPA is a \textbf{self-supervised pre-training method} designed to initialize encoders before fine-tuning on downstream tasks.
+
+\subsubsection{Standard Workflow}
+
+\begin{enumerate}
+    \item \textbf{Pre-training Phase (LeJEPA):}
+    \begin{itemize}
+        \item Take unlabeled data (e.g., ImageNet without labels)
+        \item Train encoder $f_\theta$ (ViT/ResNet/VGG/ConvNet) using LeJEPA
+        \item Learn good representations without any labels
+    \end{itemize}
+    
+    \item \textbf{Fine-tuning Phase:}
+    \begin{itemize}
+        \item Take the pre-trained encoder $f_\theta$
+        \item Add a task-specific head (classifier, detector, etc.)
+        \item Fine-tune on labeled data for your target task
+    \end{itemize}
+\end{enumerate}
+
+\subsubsection{Linear Evaluation (Alternative)}
+
+\begin{enumerate}
+    \item Pre-training: Same as above
+    \item Evaluation:
+    \begin{itemize}
+        \item Freeze the encoder $f_\theta$ completely
+        \item Train only a linear classifier on top: $y = W^T f_\theta(x)$
+        \item This tests representation quality
+    \end{itemize}
+\end{enumerate}
+
+The paper's 79\% on ImageNet with ViT-H/14 is from this linear evaluation setup!
+
+\subsection{Supported Architectures}
+
+LeJEPA works with multiple architecture families:
+
+\begin{itemize}
+    \item \textbf{Vision Transformers (ViTs):} ViT-B/16, ViT-L/16, ViT-H/14
+    \item \textbf{ResNets:} ResNet-50, ResNet-101, ResNet-152
+    \item \textbf{Modern ConvNets:} ConvNeXt and similar
+    \item \textbf{Classic CNNs:} VGG and others
+\end{itemize}
+
+The paper claims stability across \textbf{60+ architectures}, demonstrating true architecture agnosticism.
+
+\subsection{Why Self-Supervised Pre-training Matters}
+
+\textbf{Traditional Problem:}
+\begin{itemize}
+    \item Requires massive labeled datasets (expensive to create)
+    \item Needs huge computational resources
+    \item Task-specific data doesn't transfer well
+\end{itemize}
+
+\textbf{Self-Supervised Solution:}
+\begin{itemize}
+    \item Pre-train once on large unlabeled data (cheap to obtain)
+    \item Reuse the encoder for multiple downstream tasks
+    \item Fine-tune with much less labeled data
+\end{itemize}
+
+\subsection{Example: Medical Imaging}
+
+\begin{examplebox}
+\textbf{Without Pre-training:}
+\begin{itemize}
+    \item Start with random ViT-B/16 weights
+    \item Train on 10,000 labeled medical images
+    \item Performance: 75\% accuracy
+    \item Problem: Not enough labeled data!
+\end{itemize}
+
+\textbf{With LeJEPA Pre-training:}
+\begin{itemize}
+    \item Use LeJEPA on 1M unlabeled medical images (or natural images)
+    \item Learn general visual representations
+    \item Fine-tune on 10,000 labeled medical images
+    \item Performance: 88\% accuracy
+    \item The encoder already knows visual features!
+\end{itemize}
+\end{examplebox}
+
+\newpage
+\section{Comparison with Supervised Contrastive Learning}
+
+\subsection{Quick Definitions}
+
+\subsubsection{Supervised Contrastive Learning}
+\begin{itemize}
+    \item Uses \textbf{label information} during pre-training
+    \item Pulls together samples from the \textbf{same class}
+    \item Pushes apart samples from \textbf{different classes}
+    \item Example: SupCon (Khosla et al., 2020)
+\end{itemize}
+
+\subsubsection{LeJEPA (Self-Supervised)}
+\begin{itemize}
+    \item Uses \textbf{no labels} during pre-training
+    \item Learns by \textbf{predicting} one view from another
+    \item Enforces \textbf{geometric structure} (isotropic Gaussian)
+    \item Purely self-supervised
+\end{itemize}
+
+\subsection{Mathematical Comparison}
+
+\subsubsection{Supervised Contrastive Loss}
+
+For an anchor sample $i$ with label $y_i$:
+
+\begin{equation}
+    \mathcal{L}_{\text{SupCon}}^i = -\frac{1}{|P(i)|} \sum_{p \in P(i)} \log \frac{\exp(z_i \cdot z_p / \tau)}{\sum_{a \in A(i)} \exp(z_i \cdot z_a / \tau)}
+\end{equation}
+
+where:
+\begin{itemize}
+    \item $P(i) = \{p : y_p = y_i, p \neq i\}$ (positive samples---same class)
+    \item $A(i)$ is the set of all other samples in the batch
+    \item $\tau$ is temperature (another hyperparameter!)
+    \item Uses \textbf{cosine similarity} in embedding space
+\end{itemize}
+
+\textbf{Key idea:} ``Cat images should be close to other cat images, far from dog images.''
+
+\subsubsection{LeJEPA Loss}
+
+\begin{equation}
+    \mathcal{L}_{\text{LeJEPA}} = \underbrace{\|z_2 - g_\phi(z_1)\|^2}_{\text{Prediction}} + \lambda \cdot \underbrace{\mathcal{L}_{\text{SIGReg}}(z_1)}_{\text{Regularization}}
+\end{equation}
+
+\textbf{Key idea:} ``Predict one view from another, while maintaining good geometric structure.''
+
+\subsection{Critical Differences}
+
+\subsubsection{Label Dependency}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Aspect} & \textbf{Supervised Contrastive} & \textbf{LeJEPA} \\ \midrule
+Needs labels? & Yes (essential) & No \\
+Label quality matters? & Very much & N/A \\
+Works with unlabeled data? & No & Yes \\ \bottomrule
+\end{tabular}
+\caption{Label dependency comparison}
+\end{table}
+
+\textbf{Practical impact:}
+\begin{itemize}
+    \item Supervised contrastive is limited by labeled data availability
+    \item LeJEPA can use billions of unlabeled images from the internet
+\end{itemize}
+
+\subsubsection{What Structure is Learned?}
+
+\textbf{Supervised Contrastive:}
+\begin{itemize}
+    \item Learns \textbf{class-discriminative} features
+    \item Embedding space organized by \textbf{semantic categories}
+    \item Distance metric: samples of same class are close
+\end{itemize}
+
+\textbf{LeJEPA:}
+\begin{itemize}
+    \item Learns \textbf{general visual features} (edges, textures, shapes, objects)
+    \item Embedding space has \textbf{geometric regularity} (isotropic)
+    \item No explicit notion of ``class''---discovers structure from data itself
+\end{itemize}
+
+\subsubsection{Computational Complexity}
+
+\textbf{Supervised Contrastive:}
+\begin{itemize}
+    \item Compare each sample with ALL other samples in batch
+    \item Compute $\exp(\text{similarity})$ for each pair
+    \item Complexity: $O(B^2 d)$ where $B$ is batch size
+    \item Requires LARGE batches (typically 1024--4096)
+    \item Memory intensive!
+\end{itemize}
+
+\textbf{LeJEPA:}
+\begin{itemize}
+    \item Encode two views: $O(d)$
+    \item Predict: $O(d)$
+    \item SIGReg with $k$ sketches: $O(kd)$
+    \item Complexity: $O(kd)$---\textbf{LINEAR}!
+    \item Works with normal batch sizes (256--512)
+    \item Memory efficient
+\end{itemize}
+
+\subsubsection{Hyperparameter Sensitivity}
+
+\textbf{Supervised Contrastive:}
+\begin{itemize}
+    \item Temperature $\tau$ (critical---typically 0.07--0.5)
+    \item Batch size (huge impact---needs large batches)
+    \item Augmentation strategy (very important)
+    \item Learning rate schedule
+    \item Projection head architecture
+    \item $\Rightarrow$ \textbf{Many} interacting hyperparameters
+\end{itemize}
+
+\textbf{LeJEPA:}
+\begin{itemize}
+    \item $\lambda$ (single trade-off parameter)
+    \item Augmentation strategy (standard)
+    \item $\Rightarrow$ \textbf{One} main hyperparameter
+\end{itemize}
+
+\subsection{Performance Comparison}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Method} & \textbf{Architecture} & \textbf{ImageNet Linear Eval} \\ \midrule
+SupCon & ResNet-50 & 79--81\% \\
+LeJEPA & ResNet-50 & $\sim$75--77\% (estimated) \\
+LeJEPA & ViT-H/14 & 79\% \\ \bottomrule
+\end{tabular}
+\caption{Performance comparison on ImageNet-1K}
+\end{table}
+
+\textbf{Fair comparison note:} With the same architecture (ResNet-50), supervised contrastive has a slight edge. However, this isn't the full story...
+
+\subsection{When Each Method Wins}
+
+\subsubsection{Supervised Contrastive Wins When:}
+
+\begin{itemize}
+    \item You have high-quality labels
+    \item Medical imaging with expert annotations
+    \item Well-curated datasets
+    \item You need maximum accuracy (1--2\% matters)
+    \item Downstream task = pre-training task
+\end{itemize}
+
+\subsubsection{LeJEPA Wins When:}
+
+\begin{itemize}
+    \item You have massive unlabeled data
+    \item Internet-scale image collections
+    \item Labels are noisy or unavailable
+    \item You need a general-purpose encoder
+    \item Computational efficiency matters
+    \item Transfer to diverse downstream tasks
+\end{itemize}
+
+\subsection{The Transfer Learning Perspective}
+
+\begin{examplebox}
+\textbf{Supervised Contrastive:}
+\begin{itemize}
+    \item ImageNet pre-training $\to$ Medical imaging
+    \item Performance: 85\%
+    \item Why? Learned ``dog vs cat'' distinctions
+    \item But medical task needs ``tumor vs non-tumor''
+    \item $\Rightarrow$ Some domain gap
+\end{itemize}
+
+\textbf{LeJEPA:}
+\begin{itemize}
+    \item ImageNet pre-training $\to$ Medical imaging
+    \item Performance: 87\%
+    \item Why? Learned general visual features
+    \item Edges, textures, shapes work everywhere
+    \item $\Rightarrow$ Better transfer to new domains
+\end{itemize}
+\end{examplebox}
+
+\textbf{Empirical finding:} Self-supervised methods often \textbf{transfer better} to out-of-domain tasks than supervised methods!
+
+\newpage
+\section{Cascaded Pre-training Strategy}
+
+\subsection{The Three-Phase Approach}
+
+A powerful strategy combines LeJEPA with supervised contrastive learning:
+
+\begin{center}
+\tikzset{
+    block/.style={rectangle, draw, fill=blue!20, text width=5cm, text centered, rounded corners, minimum height=1cm},
+    arrow/.style={-{Stealth[length=3mm]}, very thick}
+}
+\begin{tikzpicture}[node distance=2cm]
+\node (phase1) [block, fill=blue!20] {Phase 1: LeJEPA (Self-Supervised)};
+\node (phase2) [block, fill=green!20, below of=phase1] {Phase 2: Supervised Contrastive};
+\node (phase3) [block, fill=orange!20, below of=phase2] {Phase 3: Task-Specific Fine-tuning};
+
+\draw [arrow] (phase1) -- node[anchor=west] {Initialize encoder} (phase2);
+\draw [arrow] (phase2) -- node[anchor=west] {Refine features} (phase3);
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.5cm}
+
+This is a form of \textbf{curriculum learning}---teaching the network progressively more specific knowledge.
+
+\subsection{Why This Makes Sense}
+
+Think of it like human learning:
+
+\begin{enumerate}
+    \item \textbf{LeJEPA Phase = ``Learn to see'':}
+    \begin{itemize}
+        \item What are edges? textures? shapes? objects?
+        \item General visual understanding
+        \item No concept of categories yet
+    \end{itemize}
+    
+    \item \textbf{Supervised Contrastive Phase = ``Learn to categorize'':}
+    \begin{itemize}
+        \item These edges form a ``cat''
+        \item Those textures indicate ``metal''
+        \item Organize knowledge into semantic categories
+    \end{itemize}
+    
+    \item \textbf{Fine-tuning Phase = ``Solve the specific task'':}
+    \begin{itemize}
+        \item Is this cat healthy or sick?
+        \item Is this a dangerous situation?
+    \end{itemize}
+\end{enumerate}
+
+\subsection{The Mathematical Perspective}
+
+\textbf{Random initialization:}
+\begin{itemize}
+    \item Encoder starts with no knowledge
+    \item Supervised contrastive must learn BOTH:
+    \begin{itemize}
+        \item Low-level features (edges, textures)
+        \item High-level semantics (class boundaries)
+    \end{itemize}
+    \item This is HARD and requires lots of labeled data
+\end{itemize}
+
+\textbf{LeJEPA initialization:}
+\begin{itemize}
+    \item Encoder already knows low-level and mid-level features
+    \item Supervised contrastive only needs to:
+    \begin{itemize}
+        \item Reorganize embedding space by class
+        \item Learn class boundaries
+    \end{itemize}
+    \item This is EASIER and more data-efficient
+\end{itemize}
+
+\subsection{Expected Benefits}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Metric} & \textbf{Random $\to$ SupCon} & \textbf{LeJEPA $\to$ SupCon} \\ \midrule
+Labeled samples needed & 100\% (1.28M) & 50\% (640K) \\
+Convergence speed & 300 epochs & 100 epochs \\
+Transfer learning accuracy & 82\% & 86\% \\
+Limited data (10K samples) & 65\% & 73\% \\ \bottomrule
+\end{tabular}
+\caption{Expected performance improvements with cascaded pre-training}
+\end{table}
+
+\textbf{Why?} The encoder already knows ``how to see,'' so labels are used more efficiently.
+
+\subsection{Implementation Considerations}
+
+\subsubsection{Learning Rate Strategy (Critical)}
+
+In Phase 2, use different learning rates:
+
+\begin{verbatim}
+# Phase 2: Supervised Contrastive
+optimizer = AdamW([
+    # Encoder: Small LR (fine-tune, don't destroy LeJEPA features)
+    {'params': encoder.parameters(), 'lr': 1e-5},
+    
+    # Projection head: Larger LR (learn from scratch)
+    {'params': projection_head.parameters(), 'lr': 1e-4}
+])
+\end{verbatim}
+
+\textbf{Why?} The encoder already has good features. You want to \textbf{adapt} them, not \textbf{overwrite} them.
+
+\subsubsection{Training Duration}
+
+\begin{itemize}
+    \item Phase 1 (LeJEPA): 300--800 epochs (can be long since unsupervised)
+    \item Phase 2 (SupCon): 100--200 epochs (shorter! good initialization)
+    \item Phase 3 (Task): 50--100 epochs (shortest! just adapting)
+\end{itemize}
+
+\subsubsection{Batch Size}
+
+\begin{itemize}
+    \item Phase 1 (LeJEPA): 256--512 (moderate, thanks to linear complexity)
+    \item Phase 2 (SupCon): 512--2048 (larger, for good contrastive learning)
+\end{itemize}
+
+\subsection{Potential Issues and Solutions}
+
+\subsubsection{Issue 1: Feature Forgetting}
+
+\textbf{Problem:} Supervised contrastive might overwrite useful LeJEPA features.
+
+\textbf{Solution 1:} Use a very small learning rate for the encoder.
+
+\textbf{Solution 2:} Add a regularization term:
+\begin{equation}
+    \mathcal{L}_{\text{total}} = \mathcal{L}_{\text{SupCon}} + \beta \|\theta - \theta_{\text{LeJEPA}}\|^2
+\end{equation}
+where $\theta_{\text{LeJEPA}}$ are the frozen LeJEPA parameters.
+
+\subsubsection{Issue 2: Mismatched Objectives}
+
+\textbf{Problem:} LeJEPA optimizes for isotropic Gaussian, SupCon for class separation.
+
+\textbf{Answer:} This is actually okay! Think of it as:
+\begin{itemize}
+    \item LeJEPA: Creates a good ``canvas'' (uniform feature space)
+    \item SupCon: ``Paints'' class structure on that canvas
+\end{itemize}
+
+The objectives complement each other.
+
+\subsubsection{Issue 3: Is Phase 2 Even Necessary?}
+
+\textbf{Question:} If LeJEPA is so good, why add SupCon?
+
+\textbf{Answer:}
+\begin{itemize}
+    \item \textbf{If downstream task is similar to ImageNet classes:} Yes, SupCon helps
+    \item \textbf{If downstream task is very different:} Maybe skip Phase 2, go straight to Phase 3
+\end{itemize}
+
+\begin{examplebox}
+\textbf{Example:}
+\begin{itemize}
+    \item Downstream = Fine-grained classification (dog breeds) $\Rightarrow$ Use LeJEPA + SupCon
+    \item Downstream = Anomaly detection (no clear classes) $\Rightarrow$ Use LeJEPA alone
+\end{itemize}
+\end{examplebox}
+
+\subsection{Hypothetical Experimental Results}
+
+Based on similar work in the literature:
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Method} & \textbf{Pre-training} & \textbf{CIFAR-100 Acc} \\ \midrule
+Random init & None & 72\% \\
+LeJEPA only & ImageNet (unlabeled) & 78\% \\
+SupCon only & ImageNet (labeled) & 81\% \\
+\textbf{LeJEPA $\to$ SupCon} & ImageNet (both) & \textbf{84\%} \\ \bottomrule
+\end{tabular}
+\caption{Hypothetical results: ImageNet $\to$ CIFAR-100}
+\end{table}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}lcc@{}}
+\toprule
+\textbf{Method} & \textbf{Labels Used} & \textbf{ImageNet Acc} \\ \midrule
+SupCon only & 128K (10\%) & 65\% \\
+LeJEPA only & 0 + 128K (for classifier) & 71\% \\
+\textbf{LeJEPA $\to$ SupCon} & 128K (10\%) & \textbf{76\%} \\ \bottomrule
+\end{tabular}
+\caption{Hypothetical results: Limited labels (10\% of ImageNet)}
+\end{table}
+
+\textbf{Key insight:} The combination is especially powerful when labels are limited!
+
+\newpage
+\section{Conclusions and Best Practices}
+
+\subsection{Key Takeaways}
+
+\begin{enumerate}
+    \item \textbf{Theory matters:} Understanding the optimal embedding distribution led to a simpler, better algorithm.
+    
+    \item \textbf{Isotropic Gaussian is optimal:} For linear downstream tasks, this is provably the right target distribution.
+    
+    \item \textbf{Random sketching is powerful:} Reduces complexity from $O(d^2)$ to $O(kd)$, making the method scalable.
+    
+    \item \textbf{Less can be more:} Removing heuristics (stop-gradient, momentum encoders) actually improves performance and stability.
+    
+    \item \textbf{Single hyperparameter:} Having just $\lambda$ to tune dramatically simplifies deployment and experimentation.
+\end{enumerate}
+
+\subsection{Practical Recommendations}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Topic} & \textbf{Recommendation} \\ \midrule
+Target variance $\sigma$ & Fix to 1, don't make it learnable \\
+Trade-off $\lambda$ & Start with 0.1, try $\{0.05, 0.1, 0.5\}$ \\
+Architecture choice & Works with ViTs, ResNets, VGG, ConvNets \\
+Pre-training duration & 300--800 epochs on unlabeled data \\
+Batch size & 256--512 (moderate, thanks to linear complexity) \\
+Fine-tuning & Use small learning rate to preserve features \\ \bottomrule
+\end{tabular}
+\caption{Practical recommendations for using LeJEPA}
+\end{table}
+
+\subsection{When to Use LeJEPA}
+
+LeJEPA is ideal for:
+\begin{itemize}
+    \item Scenarios with abundant unlabeled data
+    \item When labels are expensive or unavailable
+    \item Transfer learning to diverse domains
+    \item When computational efficiency matters
+    \item Research requiring theoretical foundations
+    \item Building general-purpose vision encoders
+\end{itemize}
+
+\subsection{Future Directions}
+
+The trend in machine learning is clear: self-supervised learning is becoming the default approach. Why? Unlabeled data is essentially infinite, while labels are expensive and often biased. LeJEPA represents the next evolution---self-supervised learning with rigorous theoretical foundations.
+
+Future research directions include:
+\begin{itemize}
+    \item Extending LeJEPA to other modalities (video, audio, multimodal)
+    \item Combining with other learning paradigms (reinforcement learning)
+    \item Theoretical analysis of cascaded pre-training strategies
+    \item Scaling to even larger models and datasets
+\end{itemize}
+
+\subsection{Final Thoughts}
+
+LeJEPA exemplifies how mathematical rigor can lead to practical simplicity. By proving what the optimal embedding distribution should be, the authors eliminated the need for numerous heuristics that plague other methods. The result is a clean, efficient, and theoretically grounded approach to self-supervised learning that works across architectures, scales, and domains.
+
+The elegance of LeJEPA lies not just in its performance, but in its \textbf{simplicity}. With approximately 50 lines of code and a single hyperparameter, it demonstrates that good theory should guide us to better solutions, not more complex ones.
+
+\begin{center}
+\begin{tcolorbox}[colback=blue!5!white,colframe=blue!75!black,width=0.9\textwidth]
+\textit{``The simplicity and theory-friendly ecosystem offered by LeJEPA will reestablish self-supervised pre-training as a core pillar of AI research.''}
+
+\hfill --- From the LeJEPA paper (arXiv:2511.08544)
+\end{tcolorbox}
+\end{center}
+
+\newpage
+\section*{References}
+
+\begin{enumerate}
+    \item Balestriero, R., et al. (2025). \textit{LeJEPA: Provable and Scalable Self-Supervised Learning Without the Heuristics}. arXiv:2511.08544.
+    
+    \item Khosla, P., et al. (2020). \textit{Supervised Contrastive Learning}. NeurIPS 2020.
+    
+    \item Chen, T., et al. (2020). \textit{A Simple Framework for Contrastive Learning of Visual Representations} (SimCLR). ICML 2020.
+    
+    \item Grill, J.-B., et al. (2020). \textit{Bootstrap Your Own Latent: A New Approach to Self-Supervised Learning} (BYOL). NeurIPS 2020.
+    
+    \item Assran, M., et al. (2023). \textit{Self-Supervised Learning from Images with a Joint-Embedding Predictive Architecture} (I-JEPA). CVPR 2023.
+    
+    \item Bardes, A., et al. (2022). \textit{VICReg: Variance-Invariance-Covariance Regularization for Self-Supervised Learning}. ICLR 2022.
+    
+    \item Zbontar, J., et al. (2021). \textit{Barlow Twins: Self-Supervised Learning via Redundancy Reduction}. ICML 2021.
+\end{enumerate}
+
+\end{document}

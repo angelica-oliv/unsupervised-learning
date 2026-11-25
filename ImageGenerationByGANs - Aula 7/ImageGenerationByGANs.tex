@@ -1,0 +1,1168 @@
+\documentclass{beamer}
+
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning}  % ← Add this
+\usepackage{pgfplots}
+\usepackage{algorithm}
+\usepackage{algorithmic}
+\usepackage{bm}
+\usepackage{url}
+\usepackage{listings}
+\usepackage{xcolor}
+\usetikzlibrary{arrows,positioning,shapes}
+\usepackage{booktabs}
+\usepackage{amssymb}  % For \checkmark
+\usepackage{pifont}   % For \ding symbols
+\newcommand{\cmark}{\ding{51}}  % ✓
+\newcommand{\xmark}{\ding{55}}  % ✗
+
+% Configure listings for Python
+\lstset{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{blue},
+  commentstyle=\color{green!50!black},
+  stringstyle=\color{red},
+  showstringspaces=false,
+  breaklines=true,
+  frame=single,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+}
+
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning}
+
+\newcommand{\x}{\mathbf{x}}
+\newcommand{\y}{\mathbf{y}}
+\newcommand{\z}{\mathbf{z}}
+\newcommand{\w}{\mathbf{w}}
+\newcommand{\bmu}{\boldsymbol{\mu}}
+\newcommand{\bSigma}{\boldsymbol{\Sigma}}
+\newcommand{\bPhi}{\boldsymbol{\Phi}}
+\newcommand{\bnu}{\boldsymbol{\nu}}
+\newcommand{\btheta}{\boldsymbol{\theta}}
+\newcommand{\bomega}{\boldsymbol{\omega}}
+\newcommand{\bpi}{\boldsymbol{\pi}}
+% Custom colors
+\definecolor{simclrblue}{RGB}{30, 144, 255}
+\definecolor{simclrgreen}{RGB}{50, 205, 50}
+\definecolor{simclrred}{RGB}{220, 20, 60}
+
+\setbeamercolor{alert text}{fg=simclrred}
+\setbeamercolor{structure}{fg=simclrblue}
+% Custom colors
+\definecolor{byolblue}{RGB}{0, 123, 191}
+\definecolor{byolgreen}{RGB}{0, 150, 136}
+\definecolor{byolorange}{RGB}{255, 152, 0}
+\definecolor{byolred}{RGB}{244, 67, 54}
+
+\setbeamercolor{alert text}{fg=byolred}
+\setbeamercolor{structure}{fg=byolblue}
+
+\title[MO433 - Unsupervised Learning]{MO433 - Unsupervised Learning \\ \textcolor{red}{Image Generation by GANs}} 
+\author{Alexandre Xavier Falc{\~{a}}o}
+\institute[IC-UNICAMP]{Institute of Computing - UNICAMP}
+\date{afalcao@ic.unicamp.br}
+
+\begin{document}
+
+\maketitle
+
+\begin{frame}
+\frametitle{What are Generative Adversarial Networks?}
+
+Two neural networks compete in a game:
+\vspace{0.5cm}
+\begin{itemize}
+    \item \textbf{Generator (G)}: Creates fake data to fool the discriminator.
+\vspace{0.5cm}
+    \item \textbf{Discriminator (D)}: Distinguishes real data from fake data.
+\end{itemize}
+
+\vspace{0.5cm}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.8, transform shape]
+    % Random noise
+    \node[draw, circle, fill=blue!20] (noise) at (0,0) {$z$};
+    \node[above=0.1cm of noise] {\small Random Noise};
+    
+    % Generator
+    \node[draw, rectangle, fill=green!20, minimum width=2cm, minimum height=1cm] (G) at (3,0) {Generator $G$};
+    
+    % Fake data
+    \node[draw, circle, fill=red!20] (fake) at (6,0) {Fake};
+    
+    % Real data
+    \node[draw, circle, fill=green!20] (real) at (6,-2) {Real};
+    \node[below=0.1cm of real] {\small Training Data};
+    
+    % Discriminator
+    \node[draw, rectangle, fill=orange!20, minimum width=2cm, minimum height=1cm] (D) at (9,-1) {Discriminator $D$};
+    
+    % Output
+    \node[draw, circle, fill=yellow!20] (output) at (12,-1) {Real/Fake?};
+    
+    % Arrows
+    \draw[->, thick] (noise) -- (G);
+    \draw[->, thick] (G) -- (fake);
+    \draw[->, thick] (fake) -- (D);
+    \draw[->, thick] (real) -- (D);
+    \draw[->, thick] (D) -- (output);
+\end{tikzpicture}
+\end{center}
+\alert{We are interested in the generator.}
+\end{frame}
+
+\begin{frame}{Agenda: GANs from basics to advanced applications}
+\begin{enumerate}
+  \item \textbf{Foundations of GANs}.
+    \begin{itemize}
+    \item Generator vs. Discriminator game theory.
+    \vspace{0.2cm}
+    \item Minimax optimization.
+    \end{itemize}
+
+    \vspace{0.2cm}
+  \item \textbf{Deep Convolutional GAN (DCGAN)}.
+    \begin{itemize}
+    \item Architectural improvements.
+    \vspace{0.2cm}
+    \item Stability through design choices.
+    \end{itemize}
+    
+    \vspace{0.2cm}
+  \item \textbf{Conditional GAN (cGAN)}.
+    \begin{itemize}
+    \item Controlled generation via label embeddings.
+    \vspace{0.2cm}
+    \item \textit{Applications: Class-specific generation, attribute manipulation}.
+    \end{itemize}
+
+    \vspace{0.2cm}
+    \item \textbf{Advanced Applications}.
+      \begin{itemize}
+      \item Super-Resolution GAN (SRGAN): Perceptual loss and content reconstruction.
+        \vspace{0.2cm}
+      \item StyleGAN2: Latent space manipulation and style transfer.
+        \vspace{0.2cm}
+      \item \textit{Applications: Image enhancement, creative tools}.
+      \end{itemize}
+\end{enumerate}
+\end{frame}
+
+\begin{frame}
+\frametitle{Generator vs. Discriminator: The Adversarial Game}
+
+\begin{columns}
+\begin{column}{0.48\textwidth}
+    \begin{block}{Generator (G)}
+    \textbf{Goal:} Fool the discriminator
+    
+    \vspace{0.3cm}
+    
+    \textbf{Input:} Random noise $z \sim p_z(z)$
+    
+    \textbf{Output:} Synthetic data $G(z)$
+    
+    \vspace{0.3cm}
+    
+    \textbf{Objective:} 
+    \[\max_G \mathbb{E}_{z \sim p_z}[\log D(G(z))]\]
+    
+    \vspace{0.2cm}
+    \small{Maximize probability that D classifies fake as real}
+    \end{block}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+    \begin{block}{Discriminator (D)}
+    \textbf{Goal:} Detect fake data
+    
+    \vspace{0.3cm}
+    
+    \textbf{Input:} Real $x$ or fake $G(z)$
+    
+    \textbf{Output:} Probability $D(x) \in [0,1]$
+    
+    \vspace{0.3cm}
+    
+    \textbf{Objective:}
+    \begin{align*}
+      \max_D \; & \mathbb{E}_{x \sim p_{data}}[\log D(x)] \\
+      & + \mathbb{E}_{z \sim p_z}[\log(1-D(G(z)))]
+    \end{align*}
+    \small{Correctly classify real as real, fake as fake}
+    \end{block}
+\end{column}
+\end{columns}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Game Theory Perspective}
+Think of GANs as a counterfeiter (Generator) vs. police (Discriminator):
+
+\vspace{0.3cm}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.7, transform shape]
+    % Timeline
+    \draw[->, thick] (0,0) -- (11,0);
+    
+    % Generator actions
+    \node[draw, rectangle, fill=green!20, align=center, minimum width=2cm] at (1.5,1.5) {\small Generator \\ \small makes fake \\ \small money};
+    \draw[->, thick] (1.5,0.8) -- (1.5,0.1);
+    
+    \node[draw, rectangle, fill=orange!20, align=center, minimum width=2cm] at (4.5,-1.5) {\small Discriminator \\ \small detects \\ \small fakes};
+    \draw[->, thick] (4.5,-0.8) -- (4.5,-0.1);
+    
+    \node[draw, rectangle, fill=green!20, align=center, minimum width=2cm] at (7.5,1.5) {\small Generator \\ \small improves \\ \small quality};
+    \draw[->, thick] (7.5,0.8) -- (7.5,0.1);
+    
+    \node[draw, rectangle, fill=orange!20, align=center, minimum width=2cm] at (10,0) {\small Both reach \\ \small equilibrium};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.3cm}
+
+\begin{alertblock}{Nash Equilibrium}
+Training converges when:
+\begin{itemize}
+    \item Generator produces perfect fakes: $G(z) \sim p_{data}(x)$.
+    \item Discriminator cannot distinguish: $D(x) = D(G(z)) = \frac{1}{2}$.
+\end{itemize}
+\end{alertblock}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Minimax Optimization}
+
+GANs solve a minimax game:
+\[\min_G \max_D V(D,G) = \mathbb{E}_{x \sim p_{data}}[\log D(x)] + \mathbb{E}_{z \sim p_z}[\log(1-D(G(z)))]\]
+
+\vspace{0.3cm}
+
+\textbf{Breaking it down:}
+
+\begin{itemize}
+    \item \textbf{First term:} $\mathbb{E}_{x \sim p_{data}}[\log D(x)]$.
+    
+    Discriminator wants to maximize (assign high probability to real data).
+    
+    \vspace{0.2cm}
+    
+    \item \textbf{Second term:} $\mathbb{E}_{z \sim p_z}[\log(1-D(G(z)))]$
+    
+    Discriminator wants to maximize (assign low probability to fake data).
+    
+    Generator wants to minimize (fool discriminator).
+    
+    \vspace{0.2cm}
+    
+    \item \textbf{Min-Max:} Discriminator maximizes $V$, Generator minimizes it.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Training Dynamics: Alternating Optimization}
+\textbf{Step 1: Train Discriminator} (fix G, update D)
+\begin{itemize}
+    \item Sample real data $x \sim p_{data}$
+    \item Sample noise $z \sim p_z$ and generate fake $G(z)$
+    \item Update D to maximize:
+    \[\max_D \left[\log D(x) + \log(1-D(G(z)))\right]\]
+\end{itemize}
+
+\vspace{0.3cm}
+
+\textbf{Step 2: Train Generator} (fix D, update G)
+\begin{itemize}
+    \item Sample noise $z \sim p_z$
+    \item Update G to minimize:
+    \[\min_G \log(1-D(G(z))) \quad \text{or equivalently} \quad \max_G \log D(G(z))\]
+\end{itemize}
+
+\vspace{0.2cm}
+
+\small{\textit{Note: In practice, we maximize $\log D(G(z))$ instead of minimizing $\log(1-D(G(z)))$ to avoid vanishing gradients early in training.}}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Training Process Visualization}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.7, transform shape]
+    % Iteration 1
+    \node[align=center] at (0,3) {\textbf{Early Training}};
+    \draw[fill=blue!30] (0,0) circle (1cm);
+    \draw[fill=red!30] (1.5,0) circle (1cm);
+    \node at (0,-1.5) {\small Real data};
+    \node at (1.5,-1.5) {\small Fake data};
+    \node at (0.75,-2.2) {\small Easy to distinguish};
+    
+    % Arrow
+    \draw[->, ultra thick] (3,0) -- (4,0);
+    \node[above] at (3.5,0.3) {\small Training};
+    
+    % Iteration 2
+    \node[align=center] at (6.5,3) {\textbf{Mid Training}};
+    \draw[fill=blue!30] (6,0) circle (1cm);
+    \draw[fill=red!30] (6.8,0) circle (1cm);
+    \node at (6.4,-1.5) {\small Getting closer};
+    
+    % Arrow
+    \draw[->, ultra thick] (8.5,0) -- (9.5,0);
+    \node[above] at (9,0.3) {\small Training};
+    
+    % Iteration 3
+    \node[align=center] at (12,3) {\textbf{Converged}};
+    \draw[fill=blue!30] (11.5,0) circle (1cm);
+    \draw[fill=red!30] (11.5,0) circle (1cm);
+    \node at (11.5,-1.5) {\small Indistinguishable};
+    \node at (11.5,-2.2) {\small $D(x) = 0.5$};
+\end{tikzpicture}
+\end{center}
+
+\vspace{0.3cm}
+
+\begin{itemize}
+    \item \textbf{Blue:} Real data distribution $p_{data}(x)$
+    \item \textbf{Red:} Generated data distribution $p_g(x|z)$
+    \item \textbf{Goal:} $p_g(x|z) \rightarrow p_{data}(x)$
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Loss Functions in Practice}
+
+\begin{block}{Discriminator Loss}
+\[\mathcal{L}_D = -\left[\mathbb{E}_{x \sim p_{data}}[\log D(x)] + \mathbb{E}_{z \sim p_z}[\log(1-D(G(z)))]\right]\]
+
+\textbf{Binary Cross-Entropy:}
+\begin{itemize}
+    \item Label real data as 1: $\mathcal{L}_D^{real} = -\log D(x)$
+    \item Label fake data as 0: $\mathcal{L}_D^{fake} = -\log(1-D(G(z)))$
+\end{itemize}
+\end{block}
+
+\vspace{0.1cm}
+
+\begin{block}{Generator Loss}
+\textbf{Original formulation:}
+\[\mathcal{L}_G = \mathbb{E}_{z \sim p_z}[\log(1-D(G(z)))]\]
+
+\textbf{Non-saturating alternative (used in practice):}
+\[\mathcal{L}_G = -\mathbb{E}_{z \sim p_z}[\log D(G(z))]\]
+
+\small{Provides stronger gradients when discriminator is confident}
+\end{block}
+
+\end{frame}
+
+% ============================================
+% SLIDE 8a: Training Algorithm - Discriminator
+% ============================================
+\begin{frame}
+\frametitle{Training Algorithm: Step 1 - Train Discriminator}
+
+\begin{block}{Discriminator Update}
+\textbf{Goal:} Maximize ability to distinguish real from fake.
+
+\vspace{0.1cm}
+
+\textbf{Algorithm:}
+\begin{enumerate}
+    \item Sample minibatch of $m$ real examples: $\{x^{(1)}, \ldots, x^{(m)}\}$.
+    \item Sample minibatch of $m$ noise vectors: $\{z^{(1)}, \ldots, z^{(m)}\}$.
+    \item Generate fake data: $\{\tilde{x}^{(i)} = G(z^{(i)})\}$.
+    \item Compute discriminator loss:
+    \begin{align*}
+    \mathcal{L}_D = -\frac{1}{m}\sum_{i=1}^{m} &\left[\log D(x^{(i)}) \right. \\
+    &\left. + \log(1-D(\tilde{x}^{(i)}))\right]
+    \end{align*}
+    \item Update D by gradient descent: $\theta_D \leftarrow \theta_D - \eta \nabla_{\theta_D} \mathcal{L}_D$.
+\end{enumerate}
+\end{block}
+
+\end{frame}
+
+% ============================================
+% SLIDE 8b: Training Algorithm - Generator
+% ============================================
+\begin{frame}
+\frametitle{Training Algorithm: Step 2 - Train Generator}
+
+\begin{block}{Generator Update}
+\textbf{Goal:} Maximize probability of fooling discriminator.
+
+\vspace{0.1cm}
+
+\textbf{Algorithm:}
+\begin{enumerate}
+    \item Sample minibatch of $m$ noise vectors: $\{z^{(1)}, \ldots, z^{(m)}\}$.
+    \item Generate fake data: $\{\tilde{x}^{(i)} = G(z^{(i)})\}$.
+    \item Compute generator loss:
+    \[\mathcal{L}_G = -\frac{1}{m}\sum_{i=1}^{m} \log D(\tilde{x}^{(i)})\]
+    \item Update G by gradient descent: $\theta_G \leftarrow \theta_G - \eta \nabla_{\theta_G} \mathcal{L}_G$.
+\end{enumerate}
+\end{block}
+
+\vspace{0.3cm}
+
+\begin{alertblock}{Complete Training Loop}
+Alternate between Step 1 (train D) and Step 2 (train G) for each minibatch. \textit{Often train D multiple times per G update for stability.}
+\end{alertblock}
+
+\end{frame}
+
+
+% ============================================
+% SLIDE 10: Mathematical Guarantee
+% ============================================
+\begin{frame}
+\frametitle{Theoretical Convergence}
+
+\begin{theorem}[Goodfellow et al., 2014]
+The global optimum of the minimax game is achieved when:
+\[p_g(x|z) = p_{data}(x)\]
+At this point: $D^*(x) = \frac{1}{2}$ everywhere.
+\end{theorem}
+
+\vspace{0.3cm}
+
+\begin{block}{Intuition}
+\begin{itemize}
+    \item When $p_g = p_{data}$, discriminator cannot distinguish.
+    \item Best strategy for D is to guess randomly: $D(x) = 0.5$.
+    \item Generator has no incentive to change.
+    \item This is the Nash equilibrium.
+\end{itemize}
+\end{block}
+
+\vspace{0.3cm}
+
+\small{\textit{In practice, convergence is not guaranteed due to non-convexity and training dynamics.}}
+\end{frame}
+
+\begin{frame}
+\frametitle{Example 1: Vanilla GAN on MNIST}
+
+\begin{block}{Objective}
+Generate handwritten digits (0-9) from random noise to demonstrate basic GAN concepts on a simple, controlled dataset.
+\end{block}
+
+\vspace{0.5cm}
+
+\textbf{Why MNIST?}
+\begin{itemize}
+    \item Simple grayscale images (28×28 pixels).
+      \vspace{0.3cm}
+    \item Low dimensionality (784 features when flattened).
+      \vspace{0.3cm}
+    \item Perfect for understanding GAN fundamentals.
+      \vspace{0.3cm}
+    \item Fast training (minutes on GPU).
+\end{itemize}
+
+\vspace{0.5cm}
+
+\textbf{Challenge:}
+Can fully-connected networks learn to generate realistic images?
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Vanilla GAN: Architecture}
+
+\begin{columns}
+\begin{column}{0.48\textwidth}
+    \textbf{Generator:}
+    \begin{itemize}
+        \item Input: $z \in \mathbb{R}^{100}$ (random noise)
+        \item Linear: $100 \to 256$
+        \item LeakyReLU(0.2)
+        \item Linear: $256 \to 512$
+        \item LeakyReLU(0.2)
+        \item Linear: $512 \to 1024$
+        \item LeakyReLU(0.2)
+        \item Linear: $1024 \to 784$
+        \item Tanh (output in $[-1,1]$)
+    \end{itemize}
+    \small{Output: $28 \times 28$ image}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+    \textbf{Discriminator:}
+    \begin{itemize}
+        \item Input: $x \in \mathbb{R}^{784}$ (flattened image)
+        \item Linear: $784 \to 1024$
+        \item LeakyReLU(0.2), Dropout(0.3)
+        \item Linear: $1024 \to 512$
+        \item LeakyReLU(0.2), Dropout(0.3)
+        \item Linear: $512 \to 256$
+        \item LeakyReLU(0.2), Dropout(0.3)
+        \item Linear: $256 \to 1$
+        \item Sigmoid (probability)
+    \end{itemize}
+\end{column}
+\end{columns}
+
+\vspace{0.3cm}
+
+\textbf{Architecture Type:} Fully-connected (MLP) - no convolutions!
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Vanilla GAN: Loss Functions}
+
+\textbf{Standard GAN loss (Binary Cross-Entropy):}
+
+\begin{block}{Discriminator Loss}
+\[\mathcal{L}_D = -\mathbb{E}_{x \sim p_{data}}[\log D(x)] - \mathbb{E}_{z \sim p_z}[\log(1-D(G(z)))]\]
+
+\vspace{0.3cm}
+
+Implemented as:
+\begin{itemize}
+    \item Real images labeled as 1: \texttt{BCELoss(D(real), 1)}.
+    \item Fake images labeled as 0: \texttt{BCELoss(D(fake), 0)}.
+\end{itemize}
+\end{block}
+
+\vspace{0.5cm}
+
+\begin{block}{Generator Loss}
+\[\mathcal{L}_G = -\mathbb{E}_{z \sim p_z}[\log D(G(z))]\]
+
+\vspace{0.3cm}
+
+Implemented as:
+\begin{itemize}
+    \item Fake images labeled as 1: \texttt{BCELoss(D(fake), 1)}.
+\end{itemize}
+\end{block}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Vanilla GAN: Results}
+\begin{center}
+\includegraphics[width=0.35\textwidth]{./figs/generated_digits_final.png}
+
+\small{64 randomly generated digits after 200 epochs.}
+\end{center}
+
+\textbf{Observations:}
+\begin{itemize}
+    \item  Recognizable digits generated.
+    \item  Diverse outputs (different styles).
+    \item  Some blurry/unclear samples.
+    \item  Limited detail due to MLP architecture.
+\end{itemize}
+
+\textbf{Conclusion:} Vanilla GANs work for simple images but struggle with complex structures.
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Example 2: DCGAN for Face Generation}
+
+\begin{block}{Objective}
+Generate realistic 64×64 RGB face images using convolutional architecture to capture spatial hierarchies and fine details.
+\end{block}
+
+\vspace{0.5cm}
+
+\textbf{Why DCGAN?}
+\vspace{0.3cm}
+\begin{itemize}
+    \item Vanilla GAN fails on complex images (faces, objects).
+\vspace{0.3cm}
+    \item Convolutional layers preserve spatial structure.
+\vspace{0.3cm}
+    \item Proven architecture for stable training.
+\vspace{0.3cm}
+    \item High-quality outputs on structured data.
+\end{itemize}
+
+\vspace{0.5cm}
+
+\textbf{Improvement:}
+Replace fully-connected layers with
+convolutional/transposed-convolutional layers.
+
+\end{frame}
+
+\begin{frame}
+\frametitle{DCGAN: Architecture Principles}
+
+\textbf{Design Guidelines (Radford et al., 2015):}
+
+\begin{enumerate}
+    \item Replace pooling with strided convolutions (D) and transposed convolutions (G).
+    \item Use BatchNorm in both G and D.
+    \item Remove fully-connected hidden layers.
+    \item Use ReLU in G (except output: Tanh).
+    \item Use LeakyReLU in D.
+\end{enumerate}
+
+\vspace{0.3cm}
+
+\begin{center}
+\begin{tikzpicture}[scale=0.8, transform shape]
+    \node[draw, rectangle, fill=blue!20] (noise) at (0,0) {$z \in \mathbb{R}^{100}$};
+    \node[draw, rectangle, fill=green!20] (conv1) at (3,0) {ConvT 4×4};
+    \node[draw, rectangle, fill=green!20] (conv2) at (6,0) {ConvT 4×4};
+    \node[draw, rectangle, fill=green!20] (conv3) at (9,0) {ConvT 4×4};
+    \node[draw, rectangle, fill=red!20] (output) at (12,0) {64×64×3};
+    
+    \draw[->, thick] (noise) -- (conv1);
+    \draw[->, thick] (conv1) -- (conv2);
+    \draw[->, thick] (conv2) -- (conv3);
+    \draw[->, thick] (conv3) -- (output);
+    
+    \node[below] at (0,-0.5) {\tiny 1×1×100};
+    \node[below] at (3,-0.5) {\tiny 4×4×512};
+    \node[below] at (6,-0.5) {\tiny 16×16×128};
+    \node[below] at (9,-0.5) {\tiny 32×32×64};
+\end{tikzpicture}
+\end{center}
+
+\small{Generator progressively upsamples from 1×1 to 64×64.}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{DCGAN: Detailed Architecture}
+
+\begin{columns}
+\begin{column}{0.48\textwidth}
+  \textbf{Generator:}
+  \small{
+    \begin{itemize}
+      \item Input $z \in \mathbb{R}^{100 \times 1 \times 1}$.
+      \item ConvT $100 \to 512$ (4×4, s=1) + BN + ReLU.
+      \item ConvT $512 \to 256$ (4×4, s=2) + BN + ReLU.
+      \item ConvT $256 \to 128$ (4×4, s=2) + BN + ReLU.
+      \item ConvT $128 \to 64$ (4×4, s=2) + BN + ReLU.
+      \item ConvT $64 \to 3$ (4×4, s=2) + Tanh.
+    \end{itemize}
+    Output: $64 \times 64 \times 3$.}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+  \textbf{Discriminator:}
+  \small{
+    \begin{itemize}
+    \item Input $64 \times 64 \times 3$.
+    \item Conv $3 \to 64$ (4×4, s=2) + LeakyReLU(0.2).
+    \item Conv $64 \to 128$ (4×4, s=2) + BN + LeakyReLU(0.2).
+    \item Conv $128 \to 256$ (4×4, s=2) + BN + LeakyReLU(0.2).
+    \item Conv $256 \to 512$ (4×4, s=2) + BN + LeakyReLU(0.2).
+    \item Conv $512 \to 1$ (4×4, s=1) + Sigmoid.
+    \end{itemize}
+    Output: probability.}
+\end{column}
+\end{columns}
+\end{frame}
+
+\begin{frame}
+\frametitle{DCGAN: Results}
+\begin{center}
+\includegraphics[width=0.35\textwidth]{./figs/generated_faces_final.png}
+
+\small{64 randomly generated 64×64 faces after 25 epochs.}
+\end{center}
+
+\textbf{Observations:}
+\begin{itemize}
+    \item  Realistic facial structures (eyes, nose, mouth).
+    \item  Smooth textures and proper color.
+    \item  Diverse outputs (different poses, expressions).
+    \item  Occasional artifacts (weird backgrounds, distortions).
+\end{itemize}
+
+\textbf{Conclusion:} Convolutional architecture dramatically improves quality over vanilla GAN!
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Example 3: Conditional GAN (cGAN)}
+
+\begin{block}{Objective}
+Generate faces with controllable attributes (e.g., gender) by conditioning both Generator and Discriminator on class labels.
+\end{block}
+
+\vspace{0.5cm}
+
+\textbf{Why Conditional GAN?}
+\begin{itemize}
+    \item Standard GANs generate random outputs
+\vspace{0.3cm}
+    \item We want control over what is generated
+\vspace{0.3cm}
+    \item Applications: targeted generation, data augmentation, attribute manipulation
+\end{itemize}
+
+\vspace{0.3cm}
+
+\textbf{Innovation:}
+Condition both networks on additional information $c$ (e.g., class label).
+
+\begin{align*}
+G: & \; (z, c) \to x \\
+D: & \; (x, c) \to [0,1]
+\end{align*}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Conditional GAN: Architecture Modification}
+
+\textbf{How to add conditioning:}
+
+\begin{block}{Generator Conditioning}
+\begin{enumerate}
+    \item Embed label: $c \to \mathbb{R}^{32}$ (learnable embedding).
+    \item Concatenate with noise: $[z, \text{emb}(c)] \in \mathbb{R}^{132}$.
+    \item Feed to convolutional layers.
+\end{enumerate}
+\end{block}
+
+\begin{block}{Discriminator Conditioning}
+\begin{enumerate}
+    \item Process image through conv layers: $x \to h \in \mathbb{R}^{256}$.
+    \item Embed label: $c \to \mathbb{R}^{32}$.
+    \item Concatenate: $[h, \text{emb}(c)] \in \mathbb{R}^{288}$.
+    \item Feed to fully-connected layers for classification.
+\end{enumerate}
+\end{block}
+
+\vspace{0.3cm}
+
+\textbf{Label Embedding:} Learnable lookup table (like word embeddings)
+\[\text{Embedding}(c) \in \mathbb{R}^{2 \times 32} \quad \text{for 2 classes (male/female)}\]
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Conditional GAN: Detailed Architecture}
+
+\begin{columns}
+\begin{column}{0.48\textwidth}
+    \textbf{Conditional Generator:}
+    \begin{itemize}
+        \item Noise: $z \in \mathbb{R}^{100}$.
+        \item Embed label: $c \to \mathbb{R}^{32}$.
+        \item $[z, \text{emb}(c)] \in \mathbb{R}^{132}$.
+        \item ConvT layers as in DCGAN.
+        \item Output: $64 \times 64 \times 3$.
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    
+    \textbf{Example:}
+    \begin{itemize}
+        \item $z \sim \mathcal{N}(0,I)$.
+        \item $c = 0$ (female).
+        \item $\to$ Generate female face.
+    \end{itemize}
+\end{column}
+
+\begin{column}{0.48\textwidth}
+    \textbf{Conditional Discriminator:}
+    \begin{itemize}
+        \item Image: $64 \times 64 \times 3$.
+        \item Conv layers $x \to h \in \mathbb{R}^{256}$.
+        \item Embed label: $c \to \mathbb{R}^{32}$.
+        \item $[h, \text{emb}(c)] \in \mathbb{R}^{288}$.
+        \item FC: $288 \to 100 \to 1$.
+        \item Output: probability.
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    
+    \textbf{Learns:}
+    \begin{itemize}
+        \item Is this image real?
+        \item Does it match the label?
+    \end{itemize}
+\end{column}
+\end{columns}
+
+\vspace{0.5cm}
+
+\textbf{Training:} Same as DCGAN, but with paired $(x, c)$ data.
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Conditional GAN: Loss Functions}
+
+\textbf{Modified GAN objective with conditioning:}
+
+\begin{block}{Discriminator Loss}
+\vspace{0.5cm}
+\begin{align*}
+\mathcal{L}_D = -& \mathbb{E}_{(x,c) \sim p_{data}}[\log D(x, c)] \\
+& - \mathbb{E}_{z,c}[\log(1-D(G(z,c), c))]
+\end{align*}
+
+D learns to classify real/fake AND verify label matches image.
+\end{block}
+
+\vspace{0.5cm}
+
+\begin{block}{Generator Loss}
+\vspace{0.5cm}
+\[\mathcal{L}_G = -\mathbb{E}_{z,c}[\log D(G(z,c), c)]\]
+
+G learns to generate realistic images that match the condition $c$.
+\end{block}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Conditional GAN: Results}
+
+\textbf{Gender-Conditioned Face Generation:}
+\begin{center}
+\includegraphics[width=0.8\textwidth]{./figs/gender_comparison.png}
+
+\small{Left: Generated female faces | Right: Generated male faces}
+\end{center}
+
+\textbf{Observations:}
+\begin{itemize}
+    \item  Clear gender-specific features (hair length, facial structure)
+    \item  High control over generated attributes
+    \item  Diverse outputs within each class
+    \item  Successful conditioning mechanism
+\end{itemize}
+
+\textbf{Applications:} Data augmentation, attribute manipulation, targeted generation
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Example 4: Super-Resolution GAN (SRGAN)}
+
+\begin{block}{Objective}
+Upscale low-resolution images to high-resolution (4× larger) while recovering realistic textures and fine details.
+\end{block}
+
+\vspace{0.3cm}
+
+\textbf{Why SRGAN?}
+\begin{itemize}
+    \item Traditional methods (bicubic, bilinear) produce blurry results.
+\vspace{0.3cm}
+    \item MSE-based methods optimize for PSNR but lack perceptual quality.
+\vspace{0.3cm}
+    \item SRGAN uses adversarial + perceptual loss for photo-realistic outputs.
+\end{itemize}
+
+\vspace{0.5cm}
+
+\textbf{Innovation:}
+\begin{itemize}
+    \item Perceptual loss (VGG features) instead of pixel-wise MSE.
+\vspace{0.3cm}
+    \item Adversarial training for realistic texture synthesis.
+\vspace{0.3cm}
+    \item Residual blocks for deep architecture.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{SRGAN: Architecture}
+
+\textbf{Generator (SRResNet):}
+\begin{itemize}
+    \item Input: Low-res image $(H/4) \times (W/4) \times 3$.
+\vspace{0.2cm}
+    \item Conv: $3 \to 64$ channels.
+\vspace{0.2cm}
+    \item 16× Residual Blocks (Conv-BN-PReLU-Conv-BN + skip).
+\vspace{0.2cm}
+    \item 2× Upsampling blocks (PixelShuffle).
+\vspace{0.2cm}
+    \item Conv: $64 \to 3$ channels.
+\vspace{0.2cm}
+    \item Output: High-res image $H \times W \times 3$.
+\end{itemize}
+
+\vspace{0.3cm}
+
+\textbf{Discriminator:}
+\begin{itemize}
+    \item Standard CNN classifier.
+\vspace{0.2cm}
+    \item 8 Conv layers with increasing filters.
+\vspace{0.2cm}
+    \item LeakyReLU, BatchNorm.
+\vspace{0.2cm}
+    \item Fully-connected: Real vs. Fake.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{SRGAN: Novel Loss Function}
+
+\textbf{Generator Loss (combined):}
+\[\mathcal{L}_G = \underbrace{\mathcal{L}_{\text{perceptual}}}_{\text{VGG features}} + \underbrace{10^{-3} \mathcal{L}_{\text{adversarial}}}_{\text{GAN loss}}\]
+
+\begin{block}{Perceptual Loss}
+\[\mathcal{L}_{\text{perceptual}} = \frac{1}{W_iH_i}\sum_{x,y}\left(\phi_i(I^{HR})_{x,y} - \phi_i(G(I^{LR}))_{x,y}\right)^2\]
+
+where $\phi_i$ = VGG19 features at layer $i$ (e.g., conv5\_4).
+
+\small{Measures similarity in feature space, not pixel space}.
+\end{block}
+
+\begin{block}{Adversarial Loss}
+\[\mathcal{L}_{\text{adversarial}} = -\log D(G(I^{LR}))\]
+
+\small{Encourages realistic texture generation}.
+\end{block}
+
+\textbf{Discriminator Loss:} Standard BCE (real vs. fake).
+
+\end{frame}
+
+\begin{frame}
+\frametitle{SRGAN: Why Perceptual Loss?}
+
+\textbf{Comparison of Loss Functions:}
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+\textbf{Loss} & \textbf{Optimizes for} & \textbf{Result} \\
+\hline
+MSE & PSNR & Blurry, over-smoothed \\
+MAE & PSNR & Blurry, over-smoothed \\
+Perceptual & Feature similarity & Sharp, realistic \\
+Adversarial & Realism & Realistic textures \\
+\textbf{Combined} & \textbf{Both} & \textbf{Best quality} \\
+\hline
+\end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+
+\textbf{Insight:}
+\begin{itemize}
+    \item Pixel-wise loss → average of all possible HR images → blur.
+    \item Perceptual loss → semantically similar features → sharp.
+    \item Adversarial loss → realistic distribution → natural textures.
+\end{itemize}
+
+\vspace{0.3cm}
+
+\textbf{Training:} Pretrain with MSE, then fine-tune with perceptual + adversarial loss.
+
+\end{frame}
+
+\begin{frame}
+\frametitle{SRGAN: Results}
+
+\textbf{4× Super-Resolution:}
+
+\begin{center}
+\includegraphics[width=0.7\textwidth]{./figs/03_comparison.png}
+
+\small{Left: Low-res input (128×128) | Right: Super-res output (512×512)}
+\end{center}
+
+\textbf{Observations:}
+\begin{itemize}
+    \item  Sharp edges and fine details recovered
+    \item  Realistic textures (hair, skin, fabric)
+    \item  4× upscaling with minimal artifacts
+    \item  Perceptually convincing results
+\end{itemize}
+
+\textbf{Applications:} Photo enhancement, medical imaging, satellite imagery.
+
+\end{frame}
+
+\begin{frame}
+\frametitle{Example 5: StyleGAN2 - Latent Space Manipulation}
+
+\begin{block}{Objective}
+Encode real images into latent space, manipulate semantic attributes (smile, age, pose), and decode back to modified images.
+\end{block}
+
+\vspace{0.3cm}
+
+\textbf{Why StyleGAN2?}
+\begin{itemize}
+    \item State-of-the-art GAN for high-quality face generation.
+    \item Disentangled latent space enables fine-grained control.
+    \item Hierarchical style injection (coarse → fine features).
+    \item Enables creative applications and face editing.
+\end{itemize}
+
+\vspace{0.3cm}
+
+\textbf{Innovation:}
+\begin{itemize}
+    \item Style-based generator with adaptive instance normalization.
+    \item Mapping network: $z \text{ (noise)} \to w \text{ (disentangled latent)}$.
+    \item Progressive synthesis with style injection at each layer.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}{StyleGAN2: Generator Architecture Overview}
+\begin{itemize}
+    \item \textbf{Input:} A random noise vector \( z \in \mathbb{R}^{512} \) is sampled from a normal distribution.
+    
+    \item \textbf{Mapping Network:} The vector \( z \) is passed through 8 fully connected layers to produce an intermediate latent vector \( w \in \mathbb{R}^{512} \). This step helps disentangle latent factors.
+    
+    \item \textbf{Synthesis Network:} The vector \( w \) controls a progressive generator that builds the image from low to high resolution. Each layer receives a different style derived from \( w \).
+    
+    \item \textbf{Style Injection:} Styles are injected at each layer via Adaptive Instance Normalization (AdaIN), allowing fine-grained control over features such as texture, shape, and color.
+    
+    \item \textbf{Output:} The final output is a high-resolution image, typically \( 1024 \times 1024 \) pixels.
+\end{itemize}
+
+\vspace{0.2cm}
+
+StyleGAN2 separates the latent space from the image synthesis process,
+enabling better control and improved image quality. The
+\textbf{discriminator} is a deep CNN with residual blocks.
+
+\end{frame}
+
+
+\begin{frame}
+\frametitle{StyleGAN2: Hierarchical Style Control}
+
+\textbf{Different layers control different features:}
+
+\begin{center}
+\begin{tabular}{lll}
+\hline
+\textbf{Layers} & \textbf{Controls} & \textbf{Examples} \\
+\hline
+0-3 & Coarse features & Pose, face shape, glasses \\
+4-7 & Medium features & Facial features, hairstyle \\
+8-15 & Fine features & Color scheme, micro-structure \\
+16-18 & Very fine & Hair texture, skin pores \\
+\hline
+\end{tabular}
+\end{center}
+
+\vspace{0.3cm}
+
+\textbf{Style Mixing:}
+\begin{itemize}
+    \item Take $w_1$ from image A (coarse).
+    \item Take $w_2$ from image B (fine).
+    \item Combine: A's pose + B's details.
+\end{itemize}
+
+\vspace{0.3cm}
+
+\textbf{Semantic Editing:}
+\begin{itemize}
+    \item Learn direction in $w$-space: $d_{\text{smile}}$.
+    \item Edit: $w' = w + \alpha \cdot d_{\text{smile}}$.
+    \item Generate: $G(w')$ = image with smile.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{StyleGAN2: Image Encoding and Editing}
+
+\textbf{Workflow:}
+
+\begin{enumerate}
+    \item \textbf{Encode real image to latent:}
+    \begin{itemize}
+        \item Use optimization or encoder network.
+        \item Find $w$ such that $G(w) \approx I_{\text{real}}$.
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    
+    \item \textbf{Manipulate latent:}
+    \begin{itemize}
+        \item Add semantic direction: $w' = w + \alpha \cdot d$.
+        \item $d$ = smile, age, pose, etc.
+        \item $\alpha$ = manipulation strength.
+    \end{itemize}
+    
+    \vspace{0.3cm}
+    
+    \item \textbf{Generate edited image:}
+    \begin{itemize}
+        \item $I_{\text{edited}} = G(w')$.
+        \item Smooth interpolation possible.
+    \end{itemize}
+\end{enumerate}
+
+\vspace{0.3cm}
+
+\textbf{Loss:} Standard GAN loss during training (pretrained model used here).
+
+\end{frame}
+
+\begin{frame}
+\frametitle{StyleGAN2: Results of style mixing}
+
+\textbf{Feature Transfer at Different Layers:}
+
+\begin{center}
+\includegraphics[width=0.4\textwidth]{./figs/04_transfer_high_level_features.png}
+
+\small{Swapping coarse features (layers 0-3): pose and face shape transfer.}
+\end{center}
+
+\textbf{Observations:}
+\begin{itemize}
+    \item Different layer ranges control different semantic attributes.
+    \item Smooth interpolation between styles.
+    \item High-quality 1024×1024 outputs.
+\end{itemize}
+
+\end{frame}
+
+\begin{frame}
+\frametitle{StyleGAN2: Results of attribute manipulation}
+
+\textbf{Smile Manipulation (20 steps):}
+
+\begin{center}
+\includegraphics[width=0.35\textwidth]{./figs/07_smile_manipulation.png}
+
+\small{Smooth interpolation from frown to smile by moving in latent space.}
+\end{center}
+
+\textbf{Observations:}
+\begin{itemize}
+    \item  Smooth, continuous attribute changes.
+    \item  Identity preserved during manipulation.
+    \item  No mode collapse or artifacts.
+    \item  Precise control over facial expressions.
+\end{itemize}
+
+\textbf{Applications:} Face editing, aging, makeup, expression transfer.
+
+\end{frame}
+
+\end{document}
