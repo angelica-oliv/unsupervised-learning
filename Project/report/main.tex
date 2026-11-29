@@ -2,7 +2,7 @@
 
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[brazil]{babel}
+\usepackage[brazilian]{babel}
 \usepackage{mathptmx}
 \usepackage[top=2.0cm,bottom=2.0cm,left=1.65cm,right=1.65cm,columnsep=0.65cm]{geometry}
 \usepackage{amsmath,amssymb}
@@ -184,7 +184,7 @@ A Tabela~\ref{tab:profiling} resume o perfil das arquiteturas, e a Tabela~\ref{t
 \label{fig:gap_ablation}
 \end{figure*}
 
-\subsection{Experimento de Ablação: Volume de Dados Não Rotulados $\times$ Tamanho do Estudante}
+\subsection{Experimento de Ablação: Volume de Dados Não Rotulados \texorpdfstring{$\times$}{x} Tamanho do Estudante}
 Para cruzar volume de dados com tamanho do estudante, comparamos \textbf{50\% ($10.800$ imagens, $1.680$ passos)} e \textbf{100\% ($21.600$ imagens, $3.360$ passos)} da partição não rotulada nos dois tamanhos de ConvNet, mantendo 20 épocas e as mesmas sementes (Tabela~\ref{tab:ablation} e Figura~\ref{fig:gap_ablation}, direita). Como o número de épocas ficou fixo, dobrar os dados também dobrou os passos do otimizador; logo, esta ablação não separa o efeito de mais imagens distintas do efeito de mais atualizações de gradiente.
 
 Esperávamos que menos dados prejudicassem mais a Linha B do que a Linha C, aumentando $(C - B)$, e que esse efeito dependesse da capacidade do estudante. Na prática, o comportamento diferiu entre os dois tamanhos:
