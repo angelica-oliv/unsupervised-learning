@@ -3,14 +3,14 @@
 
 **Disciplina:** MO433 — Aprendizado Não Supervisionado (IC / UNICAMP)  
 **Docente:** Prof. Dr. Alexandre X. Falcão  
-**Dataset Principal:** EuroSAT ($64 \times 64$ RGB, 27.000 imagens de satélite em 10 classes — zero sobreposição com o ImageNet-1k)  
-**Hardware Utilizado:** Apple M3 Pro GPU (`mps`, 18 GB de memória unificada)
+**Dataset Principal:** EuroSAT ($64 \times 64$ RGB, 27.000 imagens de satélite em 10 classes — sem sobreposição com o ImageNet-1k)  
+**Hardware Utilizado nos Experimentos:** Apple M3 Pro GPU (`mps`, 18 GB de memória unificada) — *código compatível automaticamente com `cuda` (Linux/Windows), `mps` (macOS Apple Silicon) e `cpu`.*
 
 ---
 
 ## 1. Visão Geral Experimental
 
-Este repositório implementa de ponta a ponta o protocolo experimental controlado da disciplina MO433 para testar a **Hipótese do Crossover**: investigar quando **destilar um Vision Transformer auto-supervisionado congelado** (**Linha C**: DINO ViT-S/16 $\to$ ConvNet) supera **treinar a mesma ConvNet diretamente do zero** (**Linha B**: VICReg), sob orçamento estritamente pareado de épocas, passos de otimização, tamanho de lote e aumentações de dados.
+Este diretório implementa de ponta a ponta o protocolo experimental controlado da disciplina MO433 para testar a **Hipótese do Crossover**: investigar quando **destilar um Vision Transformer auto-supervisionado congelado** (**Linha C**: DINO ViT-S/16 $\to$ ConvNet) supera **treinar a mesma ConvNet diretamente do zero** (**Linha B**: VICReg), sob o mesmo número de épocas, passos de otimização, tamanho de lote e otimizador.
 
 | Linha | Configuração | Papel Experimental | Protocolo de Sementes |
 | :---: | :--- | :--- | :--- |
@@ -20,61 +20,121 @@ Este repositório implementa de ponta a ponta o protocolo experimental controlad
 | **D** | **Professor DINO ViT-S/16** | Teto de desempenho e referência de custo computacional | Checkpoint público congelado (`eval()`) |
 
 ### Família de Arquiteturas Estudante (Design Próprio — `src/models.py`)
-- **Stem adaptado à resolução $64 \times 64$:** Convolução $3 \times 3$ com `stride=1` sem *max-pooling* inicial (Seção 4.3), preservando texturas espaciais finas de sensoriamento remoto.
-- **Backbone Residual:** 4 estágios progressivos ($64 \to 64 \to 32 \to 16 \to 8$) com 2 blocos residuais por estágio, `BatchNorm2d`, ativação `GELU` e *Global Average Pooling* (sem cabeçalho de classificação).
+- **Stem adaptado à resolução $64 \times 64$:** Convolução $3 \times 3$ com `stride=1` sem *max-pooling* inicial, preservando detalhes espaciais finos de sensoriamento remoto.
+- **Backbone Residual:** 17 camadas convolucionais $3 \times 3$ (campo receptivo teórico exato de $109 \times 109$ pixels antes do *pooling* global) distribuídas no stem e em 4 estágios progressivos ($64 \to 64 \to 32 \to 16 \to 8$), `BatchNorm2d`, ativação `GELU` e *Global Average Pooling* (sem cabeçalho de classificação).
 - **Regra Única de Escala (Largura $2\times$):**
-  - **$S_{\text{small}}$ (`base_channels=20`):** `1,09M` parâmetros | `437,0M` FLOPs/img | `17,48 ms` (`batch=64`) | `feat_dim=160`
-  - **$S_{\text{large}}$ (`base_channels=40`):** `4,37M` parâmetros | `1.739,0M` FLOPs/img | `44,40 ms` (`batch=64`) | `feat_dim=320`
-  - **Professor DINO ViT-S/16 (`224x224`, `fp16`):** `21,67M` parâmetros | `8.481,7M` FLOPs/img | `186,67 ms` (`batch=64`) | `feat_dim=384`
+  - **$S_{\text{small}}$ (`base_channels=20`, `fp32`):** `1,093M` parâmetros | `437,0M` FLOPs/img | `17,48 ms` (`batch=64`) | `feat_dim=160`
+  - **$S_{\text{large}}$ (`base_channels=40`, `fp32`):** `4,365M` parâmetros | `1.739,0M` FLOPs/img | `44,40 ms` (`batch=64`) | `feat_dim=320`
+  - **Professor DINO ViT-S/16 (`224x224`, `fp16`):** `21,666M` parâmetros | `8.481,7M` FLOPs/img | `186,67 ms` (`batch=64`) | `feat_dim=384`
 
 ---
 
-## 2. Estrutura do Repositório
+## 2. Estrutura do Diretório
 
 ```text
 Project/
+├── environment.yml             # Especificação Conda completa para criar o ambiente mo433 do zero
+├── requirements.txt            # Dependências Python para instalação direta via pip / venv
 ├── src/
 │   ├── dataset.py              # Splits determinísticos sem vazamento (EuroSAT), subsets estratificados e GPUSSLTransform
 │   ├── models.py               # Família StudentConvNet (S_small, S_large), projetores VICReg/Destilação e DINO TeacherWrapper
 │   ├── train.py                # Treinamento pareado Linha B (VICReg) e Linha C (Destilação por Cosseno)
 │   ├── probes.py               # Extração determinística, L2 + StandardScaler, CV congelada de SVM, k-NN, SVM Linear/RBF, k-Means e t-SNE/UMAP
 │   └── utils.py                # Sementes, contagem de parâmetros, FLOPs (FlopCounterMode) e latência sincronizada
-├── run_week1_and_2.py          # Fase 1–2: Download EuroSAT, splits, Sanity Check do Professor (D), Baseline Aleatório (A) e Throughput
-├── run_experiments.py          # Fase 3: Orquestrador retomável dos 20 treinamentos (Ablação 50% + Comparação Principal 100%)
-├── run_probing_and_plots.py    # Fase 4: Avaliação completa de probes/diagnósticos, tabelas CSV/JSON e figuras vetoriais
-├── report/                     # Projeto LaTeX editável pronto para Overleaf + PDF compilado (em Português)
+├── run_week1_and_2.py          # Etapa 1: Download EuroSAT, splits, Sanity Check do Professor (D), Baseline Aleatório (A) e Throughput
+├── run_experiments.py          # Etapa 2: Orquestrador retomável dos 20 treinamentos (Ablação 50% + Comparação Principal 100%)
+├── run_probing_and_plots.py    # Etapa 3: Avaliação completa de probes/diagnósticos, tabelas CSV/JSON e figuras vetoriais
+├── report/                     # Código-fonte LaTeX editável + PDF compilado do relatório científico
 │   ├── main.tex
 │   ├── references.bib
+│   ├── relatorio_mo433.pdf
 │   └── figs/
 └── outputs/
-    ├── checkpoints/            # Pesos salvos dos 20 backbones treinados (.pt)
-    ├── features/               # Embeddings determinísticos em cache (.npz)
+    ├── checkpoints/            # Pesos salvos dos 20 backbones treinados (.pt — gerados na Etapa 2)
+    ├── features/               # Embeddings determinísticos em cache (.npz — gerados nas Etapas 1 e 2)
     ├── logs/                   # Curvas de perda, tempos de GPU e diagnósticos de colapso (.json)
     └── results/                # Hiperparâmetros congelados da SVM, tabela CSV principal e resumo completo (.json)
 ```
 
 ---
 
-## 3. Reprodução Completa do Zero (Comandos Exatos)
+## 3. Instalação e Configuração do Ambiente (Passo a Passo do Zero)
 
-Ative o ambiente Conda `mo433` e execute os três scripts na ordem abaixo a partir da pasta `Project/`:
+Primeiro, clone o repositório e entre na pasta `Project/`:
+
+```bash
+git clone https://github.com/angelica-oliv/unsupervised-learning.git
+cd unsupervised-learning/Project
+```
+
+Escolha **uma** das três opções abaixo conforme seu gerenciador de pacotes:
+
+### Opção A — Criar o ambiente do zero com Conda (Recomendado)
+Cria o ambiente `mo433` com Python 3.12, PyTorch, `lightly`, `timm`, `scikit-learn`, `umap-learn`, `matplotlib` e o compilador LaTeX `tectonic`:
+
+```bash
+conda env create -f environment.yml
+conda activate mo433
+```
+*(Nota para Linux/Windows com GPU NVIDIA: caso o `pip` padrão instale uma build de PyTorch sem a versão específica do seu driver CUDA, instale o PyTorch correspondente ao seu CUDA conforme https://pytorch.org/get-started/locally/ e em seguida rode `pip install -r requirements.txt`.)*
+
+### Opção B — Criar o ambiente do zero com `venv` + `pip` (Sem Conda)
+Requer Python $\ge 3.10$ (validado em Python `3.12`):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate        # No Windows: .venv\Scripts\activate
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### Opção C — Se você já possui o ambiente `mo433` padrão da disciplina
+O ambiente base fornecido nas aulas (`../python_environment/`) já inclui PyTorch, `scikit-learn` e `matplotlib`, mas **não** inclui `lightly`, `timm` nem `umap-learn`. Basta ativá-lo e instalar os pacotes adicionais:
 
 ```bash
 conda activate mo433
-cd Project
+pip install "lightly>=1.5.0" "timm>=1.0.0" "umap-learn>=0.5.5"
+```
 
-# 1. Baixar EuroSAT, gerar eurosat_splits.pkl e label_subsets.pkl, validar Professor (Linha D),
-#    extrair Baseline Aleatório (Linha A) em todas as sementes e medir Throughput (Semana 1 e 2):
+### Verificação Rápida da Instalação
+Confirme que os pacotes e sua GPU (`cuda` ou `mps`) foram reconhecidos:
+
+```bash
+python -c "import torch, timm, lightly, sklearn; print('PyTorch:', torch.__version__, '| CUDA:', torch.cuda.is_available(), '| MPS:', torch.backends.mps.is_available())"
+```
+
+---
+
+## 4. Reprodução Completa de Tabelas, Treinos e Figuras
+
+Com o ambiente ativado dentro da pasta `Project/`, execute os três scripts na ordem abaixo:
+
+```bash
+# Etapa 1 (~2–3 min):
+# Baixa automaticamente o EuroSAT (~90 MB), gera/verifica eurosat_splits.pkl, label_subsets.pkl
+# e unlabeled_50pct.pkl, valida o Professor congelado (Linha D), extrai o Baseline Aleatório
+# (Linha A) em todas as sementes e mede o Throughput (img/s):
 python run_week1_and_2.py
 
-# 2. Executar os 20 treinamentos não supervisionados (Ablação 50% = 10,8k imgs + Principal 100% = 21,6k imgs)
-#    para Linha B (VICReg) e Linha C (Destilação) em S_small (3 seeds) e S_large (2 seeds):
-caffeinate -i python run_experiments.py --epochs 20 --batch_size 128 --mode all
+# Etapa 2 (~8,5 h em Apple M3 Pro; menor em GPUs desktop RTX):
+# Executa os 20 treinamentos não supervisionados (10 da ablação a 50% + 10 da comparação
+# principal a 100%) para Linha B (VICReg) e Linha C (Destilação) em S_small (3 seeds)
+# e S_large (2 seeds), salvando checkpoints e checando colapso a cada modelo finalizado:
+python run_experiments.py --epochs 20 --batch_size 128 --mode all
+# (Dica apenas para macOS: prefixe com `caffeinate -i python run_experiments.py ...`
+#  para impedir que o sistema suspenda a GPU quando a tela apagar.)
 
-# 3. Ajustar hiperparâmetros da SVM via 5-fold CV na Linha B (100%), avaliar todos os probes
-#    (1%, 10%, 50%, 100% x 3 draws) e regerar todas as tabelas CSV/JSON e figuras do relatório:
+# Etapa 3 (~10–15 min):
+# Seleciona hiperparâmetros da SVM via 5-fold CV apenas na Linha B (S_small, seed=42, 100%),
+# congela-os, avalia todos os probes (k-NN, SVM Linear, SVM RBF em 1%, 10%, 50%, 100% x 3 draws)
+# + k-Means (NMI/ARI) e regenera todas as tabelas CSV/JSON (outputs/results/) e figuras (report/figs/):
 python run_probing_and_plots.py
+```
 
-# 4. (Opcional) Recompilar o relatório LaTeX localmente com tectonic:
-cd report && tectonic main.tex
+### (Opcional) Recompilar o Relatório PDF a partir do LaTeX
+Se instalou via `environment.yml` (que inclui `tectonic`) ou possui TeX Live (`pdflatex` + `bibtex`):
+
+```bash
+cd report
+tectonic main.tex && cp main.pdf relatorio_mo433.pdf
 ```
