@@ -46,20 +46,17 @@ EUROSAT_CLASSES = [
 
 
 def get_eval_transform(img_size: int = 64) -> v2.Compose:
-    """Strictly deterministic evaluation transform (used on all 4 rows, always)."""
+    """Strictly deterministic evaluation transform: resize, center crop, normalize (used on all 4 rows)."""
     return v2.Compose([
         v2.Resize((img_size, img_size), interpolation=v2.InterpolationMode.BICUBIC, antialias=True),
+        v2.CenterCrop((img_size, img_size)),
         v2.ToDtype(torch.float32, scale=True),
         v2.Normalize(mean=IMAGENET_MEAN, std=IMAGENET_STD),
     ])
 
 
 def get_ssl_train_transform(img_size: int = 64) -> v2.Compose:
-    """Strong stochastic SSL training transform adapted for 64x64 resolution (Section 3.1 & 4.3).
-
-    Uses scale=(0.3, 1.0) so crops on 64x64 images do not become featureless,
-    plus horizontal flip, strong color jitter, random grayscale, and 5x5 Gaussian blur.
-    """
+    """Strong stochastic CPU SSL training transform matching GPUSSLTransform (brightness/contrast/saturation=0.4, hue=0.0)."""
     return v2.Compose([
         v2.RandomResizedCrop(
             size=(img_size, img_size),
@@ -68,7 +65,7 @@ def get_ssl_train_transform(img_size: int = 64) -> v2.Compose:
             antialias=True,
         ),
         v2.RandomHorizontalFlip(p=0.5),
-        v2.RandomApply([v2.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.4, hue=0.1)], p=0.8),
+        v2.RandomApply([v2.ColorJitter(brightness=0.4, contrast=0.4, saturation=0.4, hue=0.0)], p=0.8),
         v2.RandomGrayscale(p=0.2),
         v2.RandomApply([v2.GaussianBlur(kernel_size=5, sigma=(0.1, 2.0))], p=0.5),
         v2.ToDtype(torch.float32, scale=True),
@@ -245,9 +242,6 @@ def prepare_eurosat_data(data_dir: str = "./data") -> dict:
     """
     os.makedirs(data_dir, exist_ok=True)
 
-    # Handle macOS Python SSL cert quirks when downloading EuroSAT from Zenodo/MadryLab
-    ssl._create_default_https_context = ssl._create_unverified_context
-
     cache_pt = os.path.join(data_dir, "eurosat_uint8_cache.pt")
     if os.path.exists(cache_pt):
         cached = torch.load(cache_pt, map_location="cpu", weights_only=False)
@@ -255,7 +249,13 @@ def prepare_eurosat_data(data_dir: str = "./data") -> dict:
         all_labels = cached["labels"]
         classes = cached["classes"]
     else:
-        raw_ds = EuroSAT(root=data_dir, download=True)
+        # Scope macOS Python SSL cert fallback strictly around EuroSAT download
+        orig_https_ctx = ssl._create_default_https_context
+        try:
+            ssl._create_default_https_context = ssl._create_unverified_context
+            raw_ds = EuroSAT(root=data_dir, download=True)
+        finally:
+            ssl._create_default_https_context = orig_https_ctx
         classes = list(raw_ds.classes)
         n = len(raw_ds)
         all_images = torch.empty((n, 3, 64, 64), dtype=torch.uint8)

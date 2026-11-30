@@ -1,6 +1,6 @@
 """Self-Supervised Direct Training (Row B: VICReg) and Unsupervised Distillation (Row C: DINO ViT -> ConvNet).
 
-Strict Budget Matching (Sections 3.4 & 3.5):
+Strict Budget Matching:
 - Exact same student backbone architecture and seed initialization in B and C.
 - Exact same unlabeled dataset split (labels discarded) and GPUSSLTransform pipeline.
 - Exact same batch size, optimizer (AdamW, lr=1e-3, weight_decay=1e-4), and CosineAnnealingLR schedule.
@@ -12,6 +12,7 @@ Strict Budget Matching (Sections 3.4 & 3.5):
 import json
 import os
 import time
+from typing import Tuple
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -25,7 +26,33 @@ from src.models import (
     DistillationProjector,
     TeacherWrapper,
 )
-from src.utils import set_seed
+from src.utils import set_seed, sync_device
+
+
+def _checkpoint_matches_config(
+    ckpt_path: str,
+    log_path: str,
+    expected: dict,
+    force: bool = False,
+) -> bool:
+    """Validates that both checkpoint and log exist and match the requested training hyperparameters."""
+    if force or ckpt_path is None or not os.path.exists(ckpt_path):
+        return False
+    if log_path is None or not os.path.exists(log_path):
+        return False
+    try:
+        with open(log_path, "r") as f:
+            meta = json.load(f)
+    except Exception:
+        return False
+
+    for key, val in expected.items():
+        if key not in meta:
+            # Backward-compatible with existing logs that did not store lr/weight_decay when default was used
+            continue
+        if meta[key] != val:
+            return False
+    return True
 
 
 def train_direct_vicreg(
@@ -33,19 +60,34 @@ def train_direct_vicreg(
     seed: int,
     unlabeled_images_uint8: torch.Tensor,
     device: torch.device,
-    epochs: int = 30,
+    epochs: int = 20,
     batch_size: int = 128,
     lr: float = 1e-3,
     weight_decay: float = 1e-4,
     proj_dim: int = 2048,
     ckpt_path: str = None,
     log_path: str = None,
-) -> nn.Module:
-    """Trains the custom ConvNet student directly from scratch using VICReg (Row B)."""
-    if ckpt_path is not None and os.path.exists(ckpt_path):
+    force: bool = False,
+) -> Tuple[nn.Module, bool]:
+    """Trains the custom ConvNet student directly from scratch using VICReg (Row B).
+
+    Returns:
+        (eval_student_model, was_retrained)
+    """
+    expected = {
+        "row": "B",
+        "variant": variant,
+        "seed": seed,
+        "num_unlabeled": int(len(unlabeled_images_uint8)),
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "lr": lr,
+        "weight_decay": weight_decay,
+    }
+    if _checkpoint_matches_config(ckpt_path, log_path, expected, force=force):
         student = build_student(variant)
         student.load_state_dict(torch.load(ckpt_path, map_location="cpu", weights_only=True))
-        return student.to(device).eval()
+        return student.to(device).eval(), False
 
     set_seed(seed)
     student = build_student(variant).to(device)
@@ -57,13 +99,13 @@ def train_direct_vicreg(
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
 
     dataset = RawUnlabeledDataset(unlabeled_images_uint8)
-    # drop_last=True avoids tiny final batches that destabilize VICReg batch variance/covariance
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, drop_last=True, num_workers=0)
 
     total_steps = epochs * len(loader)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=total_steps, eta_min=1e-5)
 
     history = []
+    sync_device(device)
     t_start = time.perf_counter()
 
     for epoch in range(1, epochs + 1):
@@ -88,11 +130,7 @@ def train_direct_vicreg(
 
             ep_loss += float(loss.item())
 
-        if device.type == "mps":
-            torch.mps.synchronize()
-        elif device.type == "cuda":
-            torch.cuda.synchronize()
-
+        sync_device(device)
         mean_loss = ep_loss / len(loader)
         ep_sec = time.perf_counter() - ep_t0
         history.append({"epoch": epoch, "loss": round(mean_loss, 5), "seconds": round(ep_sec, 2)})
@@ -110,13 +148,9 @@ def train_direct_vicreg(
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         with open(log_path, "w") as f:
             json.dump({
-                "row": "B",
+                **expected,
                 "method": "VICReg",
-                "variant": variant,
-                "seed": seed,
-                "num_unlabeled": int(len(dataset)),
-                "epochs": epochs,
-                "batch_size": batch_size,
+                "proj_dim": proj_dim,
                 "steps_per_epoch": len(loader),
                 "total_steps": total_steps,
                 "total_seconds": round(total_sec, 2),
@@ -124,7 +158,7 @@ def train_direct_vicreg(
                 "history": history,
             }, f, indent=2)
 
-    return student.eval()
+    return student.eval(), True
 
 
 def train_distilled_student(
@@ -133,19 +167,34 @@ def train_distilled_student(
     unlabeled_images_uint8: torch.Tensor,
     teacher: TeacherWrapper,
     device: torch.device,
-    epochs: int = 30,
+    epochs: int = 20,
     batch_size: int = 128,
     lr: float = 1e-3,
     weight_decay: float = 1e-4,
     hidden_dim: int = 2048,
     ckpt_path: str = None,
     log_path: str = None,
-) -> nn.Module:
-    """Trains the custom ConvNet student to mimic frozen DINO ViT-S/16 embeddings via cosine loss (Row C)."""
-    if ckpt_path is not None and os.path.exists(ckpt_path):
+    force: bool = False,
+) -> Tuple[nn.Module, bool]:
+    """Trains the custom ConvNet student to mimic frozen DINO ViT-S/16 embeddings via cosine loss (Row C).
+
+    Returns:
+        (eval_student_model, was_retrained)
+    """
+    expected = {
+        "row": "C",
+        "variant": variant,
+        "seed": seed,
+        "num_unlabeled": int(len(unlabeled_images_uint8)),
+        "epochs": epochs,
+        "batch_size": batch_size,
+        "lr": lr,
+        "weight_decay": weight_decay,
+    }
+    if _checkpoint_matches_config(ckpt_path, log_path, expected, force=force):
         student = build_student(variant)
         student.load_state_dict(torch.load(ckpt_path, map_location="cpu", weights_only=True))
-        return student.to(device).eval()
+        return student.to(device).eval(), False
 
     set_seed(seed)
     teacher.eval()
@@ -164,7 +213,6 @@ def train_distilled_student(
     optimizer = torch.optim.AdamW(params, lr=lr, weight_decay=weight_decay)
 
     dataset = RawUnlabeledDataset(unlabeled_images_uint8)
-    # Exact same drop_last=True and batch_size as Row B so optimizer step counts match 1-to-1!
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, drop_last=True, num_workers=0)
 
     total_steps = epochs * len(loader)
@@ -172,6 +220,7 @@ def train_distilled_student(
 
     history = []
     teacher_forward_sec = 0.0
+    sync_device(device)
     t_start = time.perf_counter()
 
     for epoch in range(1, epochs + 1):
@@ -183,14 +232,13 @@ def train_distilled_student(
 
         for raw_batch in loader:
             raw_batch = raw_batch.to(device, non_blocking=True)
-            # Single strong-augmented view shared identically by Student (64x64) and Teacher (224x224)
             view = aug(raw_batch)
 
+            sync_device(device)
             t_f0 = time.perf_counter()
             with torch.no_grad():
                 t_feat = teacher(view, use_fp16=True)
-            if device.type == "mps":
-                torch.mps.synchronize()
+            sync_device(device)
             teacher_forward_sec += (time.perf_counter() - t_f0)
 
             s_feat = projector(student(view))
@@ -203,11 +251,7 @@ def train_distilled_student(
 
             ep_loss += float(loss.item())
 
-        if device.type == "mps":
-            torch.mps.synchronize()
-        elif device.type == "cuda":
-            torch.cuda.synchronize()
-
+        sync_device(device)
         mean_loss = ep_loss / len(loader)
         ep_sec = time.perf_counter() - ep_t0
         history.append({"epoch": epoch, "loss": round(mean_loss, 5), "seconds": round(ep_sec, 2)})
@@ -225,13 +269,9 @@ def train_distilled_student(
         os.makedirs(os.path.dirname(log_path), exist_ok=True)
         with open(log_path, "w") as f:
             json.dump({
-                "row": "C",
+                **expected,
                 "method": "CosineDistillation_DINO_ViTS16",
-                "variant": variant,
-                "seed": seed,
-                "num_unlabeled": int(len(dataset)),
-                "epochs": epochs,
-                "batch_size": batch_size,
+                "hidden_dim": hidden_dim,
                 "steps_per_epoch": len(loader),
                 "total_steps": total_steps,
                 "total_seconds": round(total_sec, 2),
@@ -242,4 +282,4 @@ def train_distilled_student(
                 "history": history,
             }, f, indent=2)
 
-    return student.eval()
+    return student.eval(), True

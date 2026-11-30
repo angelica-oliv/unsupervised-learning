@@ -1,7 +1,9 @@
-"""Utility functions for reproducibility, device selection, FLOPs, parameters, and latency profiling."""
+"""Utility functions for reproducibility, device synchronization, FLOPs, parameters, and latency profiling."""
 
 import os
+import platform
 import random
+import subprocess
 import time
 import numpy as np
 import torch
@@ -15,6 +17,33 @@ def get_device() -> torch.device:
     if torch.backends.mps.is_available():
         return torch.device("mps")
     return torch.device("cpu")
+
+
+def sync_device(device: torch.device) -> None:
+    """Synchronizes asynchronous GPU streams on both CUDA and MPS for accurate wall-clock timing."""
+    if device.type == "cuda":
+        torch.cuda.synchronize()
+    elif device.type == "mps":
+        torch.mps.synchronize()
+
+
+def get_hardware_label(device: torch.device = None) -> str:
+    """Returns a human-readable hardware label for plots and logs."""
+    if device is None:
+        device = get_device()
+    if device.type == "cuda":
+        return torch.cuda.get_device_name(0)
+    if device.type == "mps":
+        try:
+            brand = subprocess.check_output(
+                ["sysctl", "-n", "machdep.cpu.brand_string"], text=True
+            ).strip()
+            if brand:
+                return brand
+        except Exception:
+            pass
+        return "Apple Silicon (MPS)"
+    return platform.processor() or "CPU"
 
 
 def set_seed(seed: int = 42) -> None:
@@ -94,19 +123,11 @@ def measure_latency(
     for _ in range(warmup):
         _ = _run()
 
-    if device.type == "cuda":
-        torch.cuda.synchronize()
-    elif device.type == "mps":
-        torch.mps.synchronize()
-
+    sync_device(device)
     start_time = time.perf_counter()
     for _ in range(repetitions):
         _ = _run()
-
-    if device.type == "cuda":
-        torch.cuda.synchronize()
-    elif device.type == "mps":
-        torch.mps.synchronize()
+    sync_device(device)
 
     elapsed = time.perf_counter() - start_time
     batch_ms = (elapsed / repetitions) * 1000.0

@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """MO433 Project - Phase 3 Resumable Training Orchestrator.
 
-Executes all 20 trainings (with automatic checkpoint skipping if interrupted and resumed):
-1. Mandatory Ablation (50% Unlabeled Data = 10,800 images — run first per Section 5, p. 14):
+Executes all 20 trainings (validating cached config metadata and supporting --force):
+1. Ablation (50% Unlabeled Data = 10,800 images — run first):
    - Row B (VICReg) & Row C (Cosine Distillation): S_small (seeds 42, 43, 44) + S_large (seeds 42, 43)
 2. Main Comparison (100% Unlabeled Data = 21,600 images):
    - Row B (VICReg) & Row C (Cosine Distillation): S_small (seeds 42, 43, 44) + S_large (seeds 42, 43)
 
 Immediately after each training completes, extracts deterministic train/test features and runs
-the mandatory collapse & k-NN / k-Means sanity check (Sections 3.4 & 3.6).
+the mandatory collapse & k-NN / k-Means sanity check.
 """
 
 import argparse
@@ -34,6 +34,7 @@ def run_suite(
     epochs: int,
     batch_size: int,
     lr: float,
+    force: bool = False,
 ):
     configs = [
         ("small", [42, 43, 44]),
@@ -52,7 +53,7 @@ def run_suite(
 
                 print(f"\n--- [{tag}] (N={len(unlabeled_images)}, epochs={epochs}, batch={batch_size}) ---", flush=True)
                 if row == "B":
-                    student = train_direct_vicreg(
+                    student, retrained = train_direct_vicreg(
                         variant=variant,
                         seed=seed,
                         unlabeled_images_uint8=unlabeled_images,
@@ -62,9 +63,10 @@ def run_suite(
                         lr=lr,
                         ckpt_path=ckpt_path,
                         log_path=log_path,
+                        force=force,
                     )
                 else:
-                    student = train_distilled_student(
+                    student, retrained = train_distilled_student(
                         variant=variant,
                         seed=seed,
                         unlabeled_images_uint8=unlabeled_images,
@@ -75,13 +77,14 @@ def run_suite(
                         lr=lr,
                         ckpt_path=ckpt_path,
                         log_path=log_path,
+                        force=force,
                     )
 
-                # Extract deterministic features & run collapse check
-                tr_f, tr_y = extract_features(student, eval_train_loader, device, cache_path=tr_feat_path)
-                te_f, te_y = extract_features(student, eval_test_loader, device, cache_path=te_feat_path)
+                refresh_feats = force or retrained
+                tr_f, tr_y = extract_features(student, eval_train_loader, device, cache_path=tr_feat_path, force=refresh_feats)
+                te_f, te_y = extract_features(student, eval_test_loader, device, cache_path=te_feat_path, force=refresh_feats)
 
-                if not os.path.exists(diag_path):
+                if refresh_feats or not os.path.exists(diag_path):
                     std_info = check_embedding_std(te_f)
                     km_info = evaluate_kmeans(te_f, te_y, n_clusters=10)
                     knn_acc = evaluate_knn(tr_f, tr_y, te_f, te_y, num_classes=10)
@@ -106,10 +109,11 @@ def run_suite(
 
 def main():
     parser = argparse.ArgumentParser(description="MO433 Full Training Suite Runner")
-    parser.add_argument("--epochs", type=int, default=25, help="Epochs per student training")
+    parser.add_argument("--epochs", type=int, default=20, help="Epochs per student training (default: 20)")
     parser.add_argument("--batch_size", type=int, default=128, help="Batch size")
     parser.add_argument("--lr", type=float, default=1e-3, help="Base learning rate for AdamW")
     parser.add_argument("--mode", choices=["all", "ablation50", "main100"], default="all")
+    parser.add_argument("--force", action="store_true", help="Force retraining and feature re-extraction")
     args = parser.parse_args()
 
     device = get_device()
@@ -130,7 +134,7 @@ def main():
     t0 = time.perf_counter()
     if args.mode in ("all", "ablation50"):
         print("\n" + "=" * 72, flush=True)
-        print("PART 1: MANDATORY ABLATION (50% UNLABELED DATA = 10,800 IMAGES)", flush=True)
+        print("PART 1: ABLATION (50% UNLABELED DATA = 10,800 IMAGES)", flush=True)
         print("=" * 72, flush=True)
         run_suite(
             data_tag="data50",
@@ -142,6 +146,7 @@ def main():
             epochs=args.epochs,
             batch_size=args.batch_size,
             lr=args.lr,
+            force=args.force,
         )
 
     if args.mode in ("all", "main100"):
@@ -158,6 +163,7 @@ def main():
             epochs=args.epochs,
             batch_size=args.batch_size,
             lr=args.lr,
+            force=args.force,
         )
 
     elapsed_min = (time.perf_counter() - t0) / 60.0
