@@ -1,5 +1,7 @@
 {
   "dataset": "EuroSAT (64x64 RGB, 10 classes)",
+  "hardware": "Apple M3 Pro",
+  "device_type": "mps",
   "splits": {
     "train": 21600,
     "test": 5400,
@@ -19,10 +21,10 @@
         "gflops_per_image": 0.437
       },
       "latency_b64": {
-        "batch_ms": 17.483,
-        "per_image_ms": 0.2732,
+        "batch_ms": 16.3,
+        "per_image_ms": 0.2547,
         "batch_size": 64,
-        "img_per_sec": 3660.7
+        "img_per_sec": 3926.4
       },
       "input_resolution": 64,
       "feat_dim": 160
@@ -40,10 +42,10 @@
         "gflops_per_image": 1.739
       },
       "latency_b64": {
-        "batch_ms": 44.402,
-        "per_image_ms": 0.6938,
+        "batch_ms": 42.187,
+        "per_image_ms": 0.6592,
         "batch_size": 64,
-        "img_per_sec": 1441.4
+        "img_per_sec": 1517.1
       },
       "input_resolution": 64,
       "feat_dim": 320
@@ -61,10 +63,10 @@
         "gflops_per_image": 8.4817
       },
       "latency_b64": {
-        "batch_ms": 186.668,
-        "per_image_ms": 2.9167,
+        "batch_ms": 182.239,
+        "per_image_ms": 2.8475,
         "batch_size": 64,
-        "img_per_sec": 342.9
+        "img_per_sec": 351.2
       },
       "input_resolution": 224,
       "feat_dim": 384
@@ -91,7 +93,7 @@
         44
       ],
       "knn_mean": 63.74,
-      "knn_std": 0.77,
+      "knn_std": 0.95,
       "nmi_mean": 0.243
     },
     "large": {
@@ -100,16 +102,16 @@
         43
       ],
       "knn_mean": 65.94,
-      "knn_std": 0.4,
+      "knn_std": 0.56,
       "nmi_mean": 0.2378
     }
   },
   "throughput_week2": {
     "batch_size": 128,
-    "cpu_dataloader_2view_img_per_sec": 451.9,
-    "gpu_ssl_transform_2view_img_per_sec": 4669.6,
-    "rowB_step_S_small_img_per_sec": 329.1,
-    "rowB_step_S_large_img_per_sec": 153.7,
-    "teacher_224px_fp16_img_per_sec": 348.1
+    "cpu_dataloader_2view_img_per_sec": 548.2,
+    "gpu_ssl_transform_2view_img_per_sec": 4646.7,
+    "rowB_step_S_small_img_per_sec": 295.5,
+    "rowB_step_S_large_img_per_sec": 136.1,
+    "teacher_224px_fp16_img_per_sec": 324.6
   }
 }

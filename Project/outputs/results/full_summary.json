@@ -1,11 +1,23 @@
 {
+  "hardware": "Apple M3 Pro",
+  "std_ddof": 1,
+  "knn_rule": "min(20, min_class_count_in_subset)",
+  "rbf_subsample_threshold": 10000,
+  "total_non_converged_linear_svm_fits": 16,
+  "splits": {
+    "train": 21600,
+    "test": 5400,
+    "ablation_50pct": 10800
+  },
   "svm_frozen_hparams": {
     "linear_C": 1.0,
     "linear_cv_acc": 0.80038,
     "rbf_C": 10.0,
     "rbf_gamma": "scale",
     "rbf_cv_acc": 0.80787,
-    "cv_samples": 8000
+    "cv_samples": 8000,
+    "source_tag": "rowB_data100_small_seed42",
+    "n_features": 160
   },
   "profiles": {
     "S_small": {
@@ -21,10 +33,10 @@
         "gflops_per_image": 0.437
       },
       "latency_b64": {
-        "batch_ms": 17.483,
-        "per_image_ms": 0.2732,
+        "batch_ms": 16.3,
+        "per_image_ms": 0.2547,
         "batch_size": 64,
-        "img_per_sec": 3660.7
+        "img_per_sec": 3926.4
       },
       "input_resolution": 64,
       "feat_dim": 160
@@ -42,10 +54,10 @@
         "gflops_per_image": 1.739
       },
       "latency_b64": {
-        "batch_ms": 44.402,
-        "per_image_ms": 0.6938,
+        "batch_ms": 42.187,
+        "per_image_ms": 0.6592,
         "batch_size": 64,
-        "img_per_sec": 1441.4
+        "img_per_sec": 1517.1
       },
       "input_resolution": 64,
       "feat_dim": 320
@@ -63,10 +75,10 @@
         "gflops_per_image": 8.4817
       },
       "latency_b64": {
-        "batch_ms": 186.668,
-        "per_image_ms": 2.9167,
+        "batch_ms": 182.239,
+        "per_image_ms": 2.8475,
         "batch_size": 64,
-        "img_per_sec": 342.9
+        "img_per_sec": 351.2
       },
       "input_resolution": 224,
       "feat_dim": 384
@@ -74,31 +86,31 @@
   },
   "throughput_week2": {
     "batch_size": 128,
-    "cpu_dataloader_2view_img_per_sec": 451.9,
-    "gpu_ssl_transform_2view_img_per_sec": 4669.6,
-    "rowB_step_S_small_img_per_sec": 329.1,
-    "rowB_step_S_large_img_per_sec": 153.7,
-    "teacher_224px_fp16_img_per_sec": 348.1
+    "cpu_dataloader_2view_img_per_sec": 548.2,
+    "gpu_ssl_transform_2view_img_per_sec": 4646.7,
+    "rowB_step_S_small_img_per_sec": 295.5,
+    "rowB_step_S_large_img_per_sec": 136.1,
+    "teacher_224px_fp16_img_per_sec": 324.6
   },
   "A": {
     "small": {
       "fractions": {
         "0.01": {
-          "knn_mean": 40.71,
-          "knn_std": 2.03,
+          "knn_mean": 43.19,
+          "knn_std": 1.63,
           "lin_mean": 50.05,
-          "lin_std": 0.95,
+          "lin_std": 1.0,
           "rbf_mean": 51.16,
-          "rbf_std": 1.3,
+          "rbf_std": 1.37,
           "per_seed_lin": {
             "42": 50.91,
             "43": 50.36,
             "44": 48.88
           },
           "per_seed_knn": {
-            "42": 39.52,
-            "43": 40.74,
-            "44": 41.86
+            "42": 42.67,
+            "43": 42.3,
+            "44": 44.6
           },
           "per_seed_rbf": {
             "42": 51.15,
@@ -108,11 +120,11 @@
         },
         "0.1": {
           "knn_mean": 56.36,
-          "knn_std": 0.98,
+          "knn_std": 1.04,
           "lin_mean": 60.83,
-          "lin_std": 0.92,
+          "lin_std": 0.98,
           "rbf_mean": 63.22,
-          "rbf_std": 0.66,
+          "rbf_std": 0.7,
           "per_seed_lin": {
             "42": 61.98,
             "43": 60.56,
@@ -131,11 +143,11 @@
         },
         "0.5": {
           "knn_mean": 62.09,
-          "knn_std": 0.98,
+          "knn_std": 1.04,
           "lin_mean": 63.78,
-          "lin_std": 0.77,
+          "lin_std": 0.81,
           "rbf_mean": 69.24,
-          "rbf_std": 1.02,
+          "rbf_std": 1.09,
           "per_seed_lin": {
             "42": 64.81,
             "43": 63.41,
@@ -154,11 +166,11 @@
         },
         "1.0": {
           "knn_mean": 63.74,
-          "knn_std": 0.77,
+          "knn_std": 0.95,
           "lin_mean": 64.57,
-          "lin_std": 0.79,
+          "lin_std": 0.97,
           "rbf_mean": 68.99,
-          "rbf_std": 0.68,
+          "rbf_std": 0.83,
           "per_seed_lin": {
             "42": 65.69,
             "43": 64.11,
@@ -177,32 +189,33 @@
         }
       },
       "nmi_mean": 0.243,
-      "nmi_std": 0.0212,
+      "nmi_std": 0.026,
       "ari_mean": 0.1323,
-      "ari_std": 0.0194,
+      "ari_std": 0.0237,
       "embed_std_mean": 0.04571,
       "per_seed_nmi": {
         "42": 0.2198,
         "43": 0.2382,
         "44": 0.2711
-      }
+      },
+      "non_converged_linear_svm_fits": 0
     },
     "large": {
       "fractions": {
         "0.01": {
-          "knn_mean": 39.42,
-          "knn_std": 1.64,
-          "lin_mean": 51.73,
-          "lin_std": 0.93,
+          "knn_mean": 41.69,
+          "knn_std": 1.94,
+          "lin_mean": 51.76,
+          "lin_std": 1.04,
           "rbf_mean": 54.05,
-          "rbf_std": 1.55,
+          "rbf_std": 1.7,
           "per_seed_lin": {
-            "42": 52.2,
-            "43": 51.25
+            "42": 52.36,
+            "43": 51.16
           },
           "per_seed_knn": {
-            "42": 40.48,
-            "43": 38.36
+            "42": 43.25,
+            "43": 40.12
           },
           "per_seed_rbf": {
             "42": 54.99,
@@ -211,11 +224,11 @@
         },
         "0.1": {
           "knn_mean": 56.86,
-          "knn_std": 0.77,
+          "knn_std": 0.85,
           "lin_mean": 64.57,
-          "lin_std": 1.04,
+          "lin_std": 1.14,
           "rbf_mean": 66.47,
-          "rbf_std": 0.87,
+          "rbf_std": 0.95,
           "per_seed_lin": {
             "42": 65.25,
             "43": 63.88
@@ -231,11 +244,11 @@
         },
         "0.5": {
           "knn_mean": 63.74,
-          "knn_std": 0.75,
+          "knn_std": 0.82,
           "lin_mean": 69.59,
-          "lin_std": 0.74,
+          "lin_std": 0.82,
           "rbf_mean": 72.52,
-          "rbf_std": 0.8,
+          "rbf_std": 0.88,
           "per_seed_lin": {
             "42": 70.29,
             "43": 68.88
@@ -251,11 +264,11 @@
         },
         "1.0": {
           "knn_mean": 65.94,
-          "knn_std": 0.4,
+          "knn_std": 0.56,
           "lin_mean": 70.84,
-          "lin_std": 0.71,
+          "lin_std": 1.01,
           "rbf_mean": 71.96,
-          "rbf_std": 0.63,
+          "rbf_std": 0.89,
           "per_seed_lin": {
             "42": 71.56,
             "43": 70.13
@@ -271,30 +284,31 @@
         }
       },
       "nmi_mean": 0.2378,
-      "nmi_std": 0.0098,
+      "nmi_std": 0.0139,
       "ari_mean": 0.1269,
-      "ari_std": 0.0011,
+      "ari_std": 0.0016,
       "embed_std_mean": 0.03159,
       "per_seed_nmi": {
         "42": 0.2476,
         "43": 0.228
-      }
+      },
+      "non_converged_linear_svm_fits": 6
     }
   },
   "D": {
     "fractions": {
       "0.01": {
-        "knn_mean": 80.91,
-        "knn_std": 0.42,
+        "knn_mean": 81.76,
+        "knn_std": 0.49,
         "lin_mean": 88.86,
-        "lin_std": 0.08,
+        "lin_std": 0.09,
         "rbf_mean": 91.84,
-        "rbf_std": 0.57,
+        "rbf_std": 0.7,
         "per_seed_lin": {
           "42": 88.86
         },
         "per_seed_knn": {
-          "42": 80.91
+          "42": 81.76
         },
         "per_seed_rbf": {
           "42": 91.84
@@ -302,11 +316,11 @@
       },
       "0.1": {
         "knn_mean": 90.96,
-        "knn_std": 0.14,
+        "knn_std": 0.17,
         "lin_mean": 93.54,
-        "lin_std": 0.21,
+        "lin_std": 0.26,
         "rbf_mean": 96.42,
-        "rbf_std": 0.14,
+        "rbf_std": 0.17,
         "per_seed_lin": {
           "42": 93.54
         },
@@ -319,11 +333,11 @@
       },
       "0.5": {
         "knn_mean": 94.1,
-        "knn_std": 0.23,
+        "knn_std": 0.28,
         "lin_mean": 94.83,
-        "lin_std": 0.29,
+        "lin_std": 0.35,
         "rbf_mean": 97.72,
-        "rbf_std": 0.05,
+        "rbf_std": 0.06,
         "per_seed_lin": {
           "42": 94.83
         },
@@ -359,28 +373,29 @@
     "embed_std_mean": 0.03824,
     "per_seed_nmi": {
       "42": 0.7477
-    }
+    },
+    "non_converged_linear_svm_fits": 0
   },
   "main100": {
     "small": {
       "B": {
         "fractions": {
           "0.01": {
-            "knn_mean": 50.0,
-            "knn_std": 2.9,
+            "knn_mean": 51.0,
+            "knn_std": 2.99,
             "lin_mean": 65.05,
-            "lin_std": 1.93,
+            "lin_std": 2.05,
             "rbf_mean": 61.59,
-            "rbf_std": 2.83,
+            "rbf_std": 3.0,
             "per_seed_lin": {
               "42": 64.04,
               "43": 67.25,
               "44": 63.87
             },
             "per_seed_knn": {
-              "42": 48.1,
-              "43": 53.77,
-              "44": 48.14
+              "42": 49.68,
+              "43": 54.67,
+              "44": 48.67
             },
             "per_seed_rbf": {
               "42": 60.21,
@@ -390,11 +405,11 @@
           },
           "0.1": {
             "knn_mean": 65.69,
-            "knn_std": 2.95,
+            "knn_std": 3.13,
             "lin_mean": 77.45,
-            "lin_std": 1.35,
+            "lin_std": 1.43,
             "rbf_mean": 76.46,
-            "rbf_std": 1.69,
+            "rbf_std": 1.79,
             "per_seed_lin": {
               "42": 77.08,
               "43": 79.18,
@@ -413,11 +428,11 @@
           },
           "0.5": {
             "knn_mean": 72.67,
-            "knn_std": 2.01,
+            "knn_std": 2.14,
             "lin_mean": 81.03,
-            "lin_std": 1.18,
+            "lin_std": 1.25,
             "rbf_mean": 82.23,
-            "rbf_std": 1.24,
+            "rbf_std": 1.31,
             "per_seed_lin": {
               "42": 80.48,
               "43": 82.64,
@@ -436,11 +451,11 @@
           },
           "1.0": {
             "knn_mean": 75.0,
-            "knn_std": 1.49,
+            "knn_std": 1.82,
             "lin_mean": 81.62,
-            "lin_std": 1.1,
+            "lin_std": 1.35,
             "rbf_mean": 82.13,
-            "rbf_std": 1.36,
+            "rbf_std": 1.67,
             "per_seed_lin": {
               "42": 81.0,
               "43": 83.17,
@@ -459,34 +474,35 @@
           }
         },
         "nmi_mean": 0.2798,
-        "nmi_std": 0.0152,
+        "nmi_std": 0.0186,
         "ari_mean": 0.1599,
-        "ari_std": 0.0133,
+        "ari_std": 0.0163,
         "embed_std_mean": 0.05921,
         "per_seed_nmi": {
           "42": 0.2758,
           "43": 0.3001,
           "44": 0.2635
-        }
+        },
+        "non_converged_linear_svm_fits": 0
       },
       "C": {
         "fractions": {
           "0.01": {
-            "knn_mean": 84.12,
-            "knn_std": 1.19,
+            "knn_mean": 84.7,
+            "knn_std": 1.32,
             "lin_mean": 88.52,
-            "lin_std": 0.6,
+            "lin_std": 0.63,
             "rbf_mean": 90.05,
-            "rbf_std": 0.83,
+            "rbf_std": 0.88,
             "per_seed_lin": {
               "42": 88.8,
               "43": 88.43,
               "44": 88.32
             },
             "per_seed_knn": {
-              "42": 85.25,
-              "43": 84.14,
-              "44": 82.96
+              "42": 85.9,
+              "43": 84.65,
+              "44": 83.55
             },
             "per_seed_rbf": {
               "42": 90.02,
@@ -496,11 +512,11 @@
           },
           "0.1": {
             "knn_mean": 91.47,
-            "knn_std": 0.48,
+            "knn_std": 0.5,
             "lin_mean": 92.41,
-            "lin_std": 0.33,
+            "lin_std": 0.35,
             "rbf_mean": 94.25,
-            "rbf_std": 0.28,
+            "rbf_std": 0.3,
             "per_seed_lin": {
               "42": 92.43,
               "43": 92.19,
@@ -519,11 +535,11 @@
           },
           "0.5": {
             "knn_mean": 93.64,
-            "knn_std": 0.23,
+            "knn_std": 0.24,
             "lin_mean": 95.06,
-            "lin_std": 0.14,
+            "lin_std": 0.15,
             "rbf_mean": 95.89,
-            "rbf_std": 0.17,
+            "rbf_std": 0.18,
             "per_seed_lin": {
               "42": 95.14,
               "43": 95.01,
@@ -542,11 +558,11 @@
           },
           "1.0": {
             "knn_mean": 94.28,
-            "knn_std": 0.15,
+            "knn_std": 0.18,
             "lin_mean": 95.52,
-            "lin_std": 0.04,
+            "lin_std": 0.05,
             "rbf_mean": 95.91,
-            "rbf_std": 0.16,
+            "rbf_std": 0.19,
             "per_seed_lin": {
               "42": 95.48,
               "43": 95.52,
@@ -565,34 +581,35 @@
           }
         },
         "nmi_mean": 0.711,
-        "nmi_std": 0.0084,
+        "nmi_std": 0.0103,
         "ari_mean": 0.6488,
-        "ari_std": 0.0103,
+        "ari_std": 0.0126,
         "embed_std_mean": 0.04531,
         "per_seed_nmi": {
           "42": 0.7224,
           "43": 0.7023,
           "44": 0.7082
-        }
+        },
+        "non_converged_linear_svm_fits": 0
       }
     },
     "large": {
       "B": {
         "fractions": {
           "0.01": {
-            "knn_mean": 54.07,
-            "knn_std": 2.12,
-            "lin_mean": 69.54,
-            "lin_std": 1.5,
+            "knn_mean": 54.95,
+            "knn_std": 2.23,
+            "lin_mean": 69.56,
+            "lin_std": 1.63,
             "rbf_mean": 66.42,
-            "rbf_std": 1.71,
+            "rbf_std": 1.87,
             "per_seed_lin": {
-              "42": 69.04,
-              "43": 70.04
+              "42": 69.06,
+              "43": 70.06
             },
             "per_seed_knn": {
-              "42": 51.96,
-              "43": 56.19
+              "42": 52.94,
+              "43": 56.96
             },
             "per_seed_rbf": {
               "42": 64.73,
@@ -601,11 +618,11 @@
           },
           "0.1": {
             "knn_mean": 70.92,
-            "knn_std": 1.81,
+            "knn_std": 1.98,
             "lin_mean": 82.1,
-            "lin_std": 0.42,
+            "lin_std": 0.46,
             "rbf_mean": 80.47,
-            "rbf_std": 0.92,
+            "rbf_std": 1.0,
             "per_seed_lin": {
               "42": 81.75,
               "43": 82.46
@@ -621,11 +638,11 @@
           },
           "0.5": {
             "knn_mean": 77.13,
-            "knn_std": 1.35,
+            "knn_std": 1.48,
             "lin_mean": 86.23,
-            "lin_std": 0.63,
+            "lin_std": 0.69,
             "rbf_mean": 85.6,
-            "rbf_std": 0.73,
+            "rbf_std": 0.8,
             "per_seed_lin": {
               "42": 85.64,
               "43": 86.83
@@ -641,11 +658,11 @@
           },
           "1.0": {
             "knn_mean": 78.96,
-            "knn_std": 1.26,
+            "knn_std": 1.78,
             "lin_mean": 87.09,
-            "lin_std": 0.35,
+            "lin_std": 0.5,
             "rbf_mean": 85.61,
-            "rbf_std": 0.63,
+            "rbf_std": 0.89,
             "per_seed_lin": {
               "42": 86.74,
               "43": 87.44
@@ -661,31 +678,32 @@
           }
         },
         "nmi_mean": 0.3238,
-        "nmi_std": 0.0266,
+        "nmi_std": 0.0377,
         "ari_mean": 0.1843,
-        "ari_std": 0.0146,
+        "ari_std": 0.0206,
         "embed_std_mean": 0.04154,
         "per_seed_nmi": {
           "42": 0.2972,
           "43": 0.3505
-        }
+        },
+        "non_converged_linear_svm_fits": 4
       },
       "C": {
         "fractions": {
           "0.01": {
-            "knn_mean": 85.57,
-            "knn_std": 1.03,
+            "knn_mean": 85.97,
+            "knn_std": 0.98,
             "lin_mean": 89.92,
-            "lin_std": 0.47,
+            "lin_std": 0.52,
             "rbf_mean": 90.86,
-            "rbf_std": 0.56,
+            "rbf_std": 0.62,
             "per_seed_lin": {
               "42": 90.09,
               "43": 89.75
             },
             "per_seed_knn": {
-              "42": 85.47,
-              "43": 85.67
+              "42": 85.84,
+              "43": 86.09
             },
             "per_seed_rbf": {
               "42": 90.85,
@@ -694,11 +712,11 @@
           },
           "0.1": {
             "knn_mean": 92.37,
-            "knn_std": 0.21,
+            "knn_std": 0.23,
             "lin_mean": 93.59,
-            "lin_std": 0.12,
+            "lin_std": 0.14,
             "rbf_mean": 95.06,
-            "rbf_std": 0.22,
+            "rbf_std": 0.24,
             "per_seed_lin": {
               "42": 93.52,
               "43": 93.65
@@ -714,11 +732,11 @@
           },
           "0.5": {
             "knn_mean": 94.32,
-            "knn_std": 0.16,
+            "knn_std": 0.17,
             "lin_mean": 95.05,
-            "lin_std": 0.14,
+            "lin_std": 0.15,
             "rbf_mean": 96.61,
-            "rbf_std": 0.11,
+            "rbf_std": 0.12,
             "per_seed_lin": {
               "42": 95.08,
               "43": 95.02
@@ -734,11 +752,11 @@
           },
           "1.0": {
             "knn_mean": 94.96,
-            "knn_std": 0.04,
+            "knn_std": 0.05,
             "lin_mean": 95.98,
             "lin_std": 0.0,
             "rbf_mean": 96.33,
-            "rbf_std": 0.09,
+            "rbf_std": 0.13,
             "per_seed_lin": {
               "42": 95.98,
               "43": 95.98
@@ -753,15 +771,16 @@
             }
           }
         },
-        "nmi_mean": 0.7422,
-        "nmi_std": 0.0057,
-        "ari_mean": 0.6926,
-        "ari_std": 0.0063,
+        "nmi_mean": 0.7428,
+        "nmi_std": 0.0091,
+        "ari_mean": 0.6931,
+        "ari_std": 0.0096,
         "embed_std_mean": 0.03214,
         "per_seed_nmi": {
-          "42": 0.7479,
+          "42": 0.7492,
           "43": 0.7364
-        }
+        },
+        "non_converged_linear_svm_fits": 0
       }
     }
   },
@@ -770,21 +789,21 @@
       "B": {
         "fractions": {
           "0.01": {
-            "knn_mean": 44.53,
-            "knn_std": 2.82,
+            "knn_mean": 45.44,
+            "knn_std": 3.18,
             "lin_mean": 59.98,
-            "lin_std": 2.18,
+            "lin_std": 2.32,
             "rbf_mean": 55.0,
-            "rbf_std": 2.85,
+            "rbf_std": 3.02,
             "per_seed_lin": {
               "42": 59.09,
               "43": 62.74,
               "44": 58.1
             },
             "per_seed_knn": {
-              "42": 42.93,
-              "43": 48.09,
-              "44": 42.57
+              "42": 43.25,
+              "43": 49.15,
+              "44": 43.93
             },
             "per_seed_rbf": {
               "42": 52.43,
@@ -794,11 +813,11 @@
           },
           "0.1": {
             "knn_mean": 58.65,
-            "knn_std": 2.53,
+            "knn_std": 2.68,
             "lin_mean": 73.67,
-            "lin_std": 1.61,
+            "lin_std": 1.7,
             "rbf_mean": 70.59,
-            "rbf_std": 2.2,
+            "rbf_std": 2.33,
             "per_seed_lin": {
               "42": 73.0,
               "43": 75.85,
@@ -817,11 +836,11 @@
           },
           "0.5": {
             "knn_mean": 66.78,
-            "knn_std": 2.17,
+            "knn_std": 2.3,
             "lin_mean": 77.08,
-            "lin_std": 1.59,
+            "lin_std": 1.68,
             "rbf_mean": 77.49,
-            "rbf_std": 1.54,
+            "rbf_std": 1.63,
             "per_seed_lin": {
               "42": 76.59,
               "43": 79.2,
@@ -840,11 +859,11 @@
           },
           "1.0": {
             "knn_mean": 69.51,
-            "knn_std": 1.92,
+            "knn_std": 2.35,
             "lin_mean": 77.91,
-            "lin_std": 1.5,
+            "lin_std": 1.83,
             "rbf_mean": 77.41,
-            "rbf_std": 1.43,
+            "rbf_std": 1.75,
             "per_seed_lin": {
               "42": 77.28,
               "43": 79.98,
@@ -863,34 +882,35 @@
           }
         },
         "nmi_mean": 0.2722,
-        "nmi_std": 0.0157,
+        "nmi_std": 0.0192,
         "ari_mean": 0.155,
-        "ari_std": 0.005,
+        "ari_std": 0.0061,
         "embed_std_mean": 0.05892,
         "per_seed_nmi": {
-          "42": 0.2658,
+          "42": 0.2657,
           "43": 0.2938,
           "44": 0.2571
-        }
+        },
+        "non_converged_linear_svm_fits": 0
       },
       "C": {
         "fractions": {
           "0.01": {
-            "knn_mean": 82.25,
-            "knn_std": 0.92,
+            "knn_mean": 82.56,
+            "knn_std": 0.96,
             "lin_mean": 84.66,
-            "lin_std": 0.85,
+            "lin_std": 0.9,
             "rbf_mean": 86.71,
-            "rbf_std": 1.1,
+            "rbf_std": 1.17,
             "per_seed_lin": {
               "42": 84.56,
               "43": 84.35,
               "44": 85.08
             },
             "per_seed_knn": {
-              "42": 81.52,
-              "43": 82.23,
-              "44": 83.01
+              "42": 81.92,
+              "43": 82.7,
+              "44": 83.05
             },
             "per_seed_rbf": {
               "42": 85.88,
@@ -900,11 +920,11 @@
           },
           "0.1": {
             "knn_mean": 88.77,
-            "knn_std": 0.44,
+            "knn_std": 0.47,
             "lin_mean": 89.61,
-            "lin_std": 0.6,
+            "lin_std": 0.64,
             "rbf_mean": 91.43,
-            "rbf_std": 0.34,
+            "rbf_std": 0.36,
             "per_seed_lin": {
               "42": 89.36,
               "43": 89.14,
@@ -923,11 +943,11 @@
           },
           "0.5": {
             "knn_mean": 91.03,
-            "knn_std": 0.49,
+            "knn_std": 0.52,
             "lin_mean": 92.58,
-            "lin_std": 0.48,
+            "lin_std": 0.51,
             "rbf_mean": 93.48,
-            "rbf_std": 0.34,
+            "rbf_std": 0.36,
             "per_seed_lin": {
               "42": 92.46,
               "43": 92.09,
@@ -946,11 +966,11 @@
           },
           "1.0": {
             "knn_mean": 91.69,
-            "knn_std": 0.47,
+            "knn_std": 0.57,
             "lin_mean": 93.12,
-            "lin_std": 0.47,
+            "lin_std": 0.58,
             "rbf_mean": 93.62,
-            "rbf_std": 0.17,
+            "rbf_std": 0.2,
             "per_seed_lin": {
               "42": 92.93,
               "43": 92.67,
@@ -969,34 +989,35 @@
           }
         },
         "nmi_mean": 0.7011,
-        "nmi_std": 0.0029,
+        "nmi_std": 0.0036,
         "ari_mean": 0.6447,
-        "ari_std": 0.0078,
+        "ari_std": 0.0096,
         "embed_std_mean": 0.04453,
         "per_seed_nmi": {
           "42": 0.7004,
           "43": 0.6979,
           "44": 0.705
-        }
+        },
+        "non_converged_linear_svm_fits": 0
       }
     },
     "large": {
       "B": {
         "fractions": {
           "0.01": {
-            "knn_mean": 44.47,
-            "knn_std": 1.14,
-            "lin_mean": 60.16,
-            "lin_std": 1.02,
+            "knn_mean": 45.28,
+            "knn_std": 1.12,
+            "lin_mean": 60.21,
+            "lin_std": 1.01,
             "rbf_mean": 53.98,
-            "rbf_std": 0.89,
+            "rbf_std": 0.97,
             "per_seed_lin": {
-              "42": 59.61,
-              "43": 60.71
+              "42": 59.7,
+              "43": 60.72
             },
             "per_seed_knn": {
-              "42": 44.19,
-              "43": 44.75
+              "42": 45.35,
+              "43": 45.22
             },
             "per_seed_rbf": {
               "42": 53.43,
@@ -1005,11 +1026,11 @@
           },
           "0.1": {
             "knn_mean": 58.12,
-            "knn_std": 0.71,
+            "knn_std": 0.78,
             "lin_mean": 75.98,
-            "lin_std": 0.36,
+            "lin_std": 0.39,
             "rbf_mean": 70.69,
-            "rbf_std": 0.57,
+            "rbf_std": 0.62,
             "per_seed_lin": {
               "42": 75.72,
               "43": 76.25
@@ -1025,11 +1046,11 @@
           },
           "0.5": {
             "knn_mean": 66.36,
-            "knn_std": 0.29,
+            "knn_std": 0.32,
             "lin_mean": 81.09,
-            "lin_std": 0.24,
+            "lin_std": 0.26,
             "rbf_mean": 77.82,
-            "rbf_std": 0.48,
+            "rbf_std": 0.53,
             "per_seed_lin": {
               "42": 81.19,
               "43": 80.98
@@ -1045,11 +1066,11 @@
           },
           "1.0": {
             "knn_mean": 68.97,
-            "knn_std": 0.18,
+            "knn_std": 0.25,
             "lin_mean": 81.81,
             "lin_std": 0.01,
             "rbf_mean": 77.46,
-            "rbf_std": 0.56,
+            "rbf_std": 0.79,
             "per_seed_lin": {
               "42": 81.81,
               "43": 81.8
@@ -1065,31 +1086,32 @@
           }
         },
         "nmi_mean": 0.262,
-        "nmi_std": 0.0124,
+        "nmi_std": 0.0176,
         "ari_mean": 0.1515,
-        "ari_std": 0.0102,
+        "ari_std": 0.0144,
         "embed_std_mean": 0.04083,
         "per_seed_nmi": {
           "42": 0.2495,
           "43": 0.2744
-        }
+        },
+        "non_converged_linear_svm_fits": 6
       },
       "C": {
         "fractions": {
           "0.01": {
-            "knn_mean": 83.41,
+            "knn_mean": 84.0,
             "knn_std": 1.0,
             "lin_mean": 87.93,
-            "lin_std": 0.56,
+            "lin_std": 0.62,
             "rbf_mean": 88.6,
-            "rbf_std": 0.61,
+            "rbf_std": 0.67,
             "per_seed_lin": {
               "42": 88.12,
               "43": 87.73
             },
             "per_seed_knn": {
-              "42": 82.86,
-              "43": 83.96
+              "42": 83.49,
+              "43": 84.5
             },
             "per_seed_rbf": {
               "42": 88.54,
@@ -1098,11 +1120,11 @@
           },
           "0.1": {
             "knn_mean": 90.37,
-            "knn_std": 0.12,
+            "knn_std": 0.14,
             "lin_mean": 91.59,
-            "lin_std": 0.38,
+            "lin_std": 0.42,
             "rbf_mean": 93.41,
-            "rbf_std": 0.42,
+            "rbf_std": 0.45,
             "per_seed_lin": {
               "42": 91.72,
               "43": 91.46
@@ -1118,11 +1140,11 @@
           },
           "0.5": {
             "knn_mean": 92.57,
-            "knn_std": 0.13,
+            "knn_std": 0.15,
             "lin_mean": 94.05,
-            "lin_std": 0.18,
+            "lin_std": 0.2,
             "rbf_mean": 95.29,
-            "rbf_std": 0.14,
+            "rbf_std": 0.15,
             "per_seed_lin": {
               "42": 93.9,
               "43": 94.2
@@ -1142,7 +1164,7 @@
             "lin_mean": 95.08,
             "lin_std": 0.01,
             "rbf_mean": 95.43,
-            "rbf_std": 0.24,
+            "rbf_std": 0.34,
             "per_seed_lin": {
               "42": 95.07,
               "43": 95.09
@@ -1158,14 +1180,15 @@
           }
         },
         "nmi_mean": 0.7177,
-        "nmi_std": 0.0059,
+        "nmi_std": 0.0083,
         "ari_mean": 0.6689,
-        "ari_std": 0.0094,
+        "ari_std": 0.0133,
         "embed_std_mean": 0.03168,
         "per_seed_nmi": {
           "42": 0.7235,
           "43": 0.7118
-        }
+        },
+        "non_converged_linear_svm_fits": 0
       }
     }
   },
