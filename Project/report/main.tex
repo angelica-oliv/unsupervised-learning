@@ -33,7 +33,7 @@
 \maketitle
 
 \begin{abstract}
-\noindent \textit{Vision Transformers} auto-supervisionados geram boas representações visuais sem rótulos, mas seu tamanho e latência limitam o uso em hardware restrito. Testamos no dataset de satélite EuroSAT ($64\times 64$, fora do ImageNet) se vale mais treinar uma ConvNet própria do zero com VICReg (Linha B) ou destilá-la por perda de cosseno a partir de um DINO ViT-S/16 congelado (Linha C), mantendo 20 épocas, lote de 128 e o mesmo otimizador em duas larguras da rede ($1,09\text{M}$ e $4,37\text{M}$ parâmetros). A destilação venceu o treino direto em todas as frações de rótulos, chegando a $95,52\%$ e $95,98\%$ na SVM Linear com 100\% dos rótulos, contra $96,80\%$ do professor, com latência $4,2\times$ a $10,7\times$ menor. Na grade de ablação entre tamanho do estudante e volume não rotulado (50\% e 100\%), a diferença $(C - B)$ recuou de $+15,21$ p.p.\ no menor modelo com metade dos dados para $+8,89$ p.p.\ no maior modelo com todos os dados. Não observamos o cruzamento ($B \ge C$) neste orçamento curto, e a vantagem em acurácia por GPU-hora depende de reutilizar um professor público cujo pré-treino já esteja amortizado.
+\noindent \textit{Vision Transformers} auto-supervisionados geram boas representações visuais sem rótulos, mas seu tamanho e latência limitam o uso em hardware restrito. Testamos no dataset de satélite EuroSAT ($64\times 64$, fora do ImageNet) se vale mais treinar uma ConvNet própria do zero com VICReg (Linha B) ou destilá-la por perda de cosseno a partir de um DINO ViT-S/16 congelado (Linha C), mantendo 20 épocas, lote de 128 e o mesmo otimizador em duas larguras da rede ($1,09\text{M}$ e $4,37\text{M}$ parâmetros). A destilação venceu o treino direto em todas as frações de rótulos, chegando a $95,52\%$ e $95,98\%$ na SVM Linear com 100\% dos rótulos, contra $96,80\%$ do professor, com latência $4,3\times$ a $11,2\times$ menor. Na grade de ablação entre tamanho do estudante e volume não rotulado (50\% e 100\%), a diferença $(C - B)$ recuou de $+15,21$ p.p.\ no menor modelo com metade dos dados para $+8,89$ p.p.\ no maior modelo com todos os dados. Não observamos o cruzamento ($B \ge C$) neste orçamento curto, e a vantagem em acurácia por GPU-hora depende de reutilizar um professor público cujo pré-treino já esteja amortizado.
 \end{abstract}
 
 \section{Introdução}
@@ -51,16 +51,16 @@ Quando o alvo final é uma rede convolucional (\textit{ConvNet}) pequena e só d
 \section{Metodologia Experimental}
 
 \subsection{Dataset, Divisões sem Vazamento e Subamostras}
-No esqueleto inicial do projeto havíamos considerado o STL-10, mas migramos para o \textbf{EuroSAT}~\cite{helber2019eurosat} porque as imagens do STL-10 vêm do ImageNet e poderiam favorecer o professor DINO. O EuroSAT contém $27.000$ recortes RGB do satélite Sentinel-2 ($64\times 64$ pixels) equilibrados em 10 classes de uso do solo (\textit{AnnualCrop}, \textit{Forest}, \textit{HerbaceousVegetation}, \textit{Highway}, \textit{Industrial}, \textit{Pasture}, \textit{PermanentCrop}, \textit{Residential}, \textit{River} e \textit{SeaLake}).
+No esqueleto inicial do projeto havíamos considerado o STL-10, mas migramos para o \textbf{EuroSAT}~\cite{helber2019eurosat} porque as imagens do STL-10 vêm do ImageNet e poderiam favorecer o professor DINO. O EuroSAT contém $27.000$ recortes RGB do satélite Sentinel-2 ($64\times 64$ pixels) distribuídos em 10 classes de uso do solo (\textit{AnnualCrop}, \textit{Forest}, \textit{HerbaceousVegetation}, \textit{Highway}, \textit{Industrial}, \textit{Pasture}, \textit{PermanentCrop}, \textit{Residential}, \textit{River} e \textit{SeaLake}).
 
-Sem partição não rotulada nativa, fixamos uma única divisão estratificada (\texttt{seed=42}, salva no arquivo \texttt{eurosat\_\allowbreak splits.pkl}) com \textbf{80\% de treino ($21.600$ imagens)} e \textbf{20\% de teste retido ($5.400$ imagens)}. O teste fica intocado até a avaliação final, e nos treinos de B e C o carregador nem retorna os rótulos do conjunto de treino. Para as sondas, salvamos em \texttt{label\_subsets.pkl} subconjuntos estratificados de \textbf{1\%} (216 imagens, $\sim$21/classe), \textbf{10\%} (2.160), \textbf{50\%} (10.800) e \textbf{100\%} (21.600) do treino, com \textbf{3 sorteios independentes} (\texttt{random\_state} $\in \{0,1,2\}$) abaixo de 100\%. Usar a mesma partição de treino sem rótulos no pré-treino e com rótulos nas sondas segue o protocolo usual de SSL e não vaza informação do teste.
+Sem partição não rotulada nativa, fixamos uma única divisão estratificada (\texttt{seed=42}, salva no arquivo \texttt{eurosat\_\allowbreak splits.pkl}) com \textbf{80\% de treino ($21.600$ imagens)} e \textbf{20\% de teste retido ($5.400$ imagens)}. O teste fica intocado até a avaliação final, e nos treinos de B e C o carregador nem retorna os rótulos do conjunto de treino. Para as sondas, salvamos em \texttt{label\_subsets.pkl} subconjuntos estratificados de \textbf{1\%} (216 imagens, 16 a 24 por classe), \textbf{10\%} (2.160), \textbf{50\%} (10.800) e \textbf{100\%} (21.600) do treino, com \textbf{3 sorteios independentes} (\texttt{random\_state} $\in \{0,1,2\}$) abaixo de 100\%. Usar a mesma partição de treino sem rótulos no pré-treino e com rótulos nas sondas segue o protocolo usual de SSL e não vaza informação do teste.
 
 \subsection{Família de Arquiteturas ConvNet Estudante}
 Desenhamos em PyTorch a família \texttt{StudentConvNet} sem cabeçalho de classificação:
 \begin{itemize}
   \item \textbf{Stem para $64\times 64$:} Trocamos o stem $7\times 7$ (\texttt{stride=2}) com \textit{max-pool} das ResNets de $224\times 224$, que derrubaria a imagem para $16\times 16$ logo na entrada, por uma convolução $3\times 3$ (\texttt{stride=1, padding=1}) sem \textit{max-pool}.
   \item \textbf{Profundidade, Campo Receptivo e Ativação:} O caminho principal soma 17 camadas convolucionais $3\times 3$ distribuídas no stem e em 4 estágios de 2 blocos residuais cada, com resoluções $64 \to 64 \to 32 \to 16 \to 8$ (\texttt{stride=2} e atalhos $1\times 1$ nos estágios 2 a 4). O cálculo exato camada a camada resulta em um campo receptivo teórico de $109\times 109$ pixels antes do \texttt{AdaptiveAvgPool2d(1)}, cobrindo toda a entrada $64\times 64$ com folga e custo próximo ao de uma ResNet-18 estreita. Usamos \texttt{BatchNorm2d} e ativação \texttt{GELU}.
-  \item \textbf{Escala apenas na largura ($2\times$):} Os estágios têm $[c_0, 2c_0, 4c_0, 8c_0]$ canais. Após testar $c_0=32$ no protótipo ($\sim 2,8\text{M}$ parâmetros), reduzimos a base para $c_0=20$ a fim de posicionar \textbf{$S_{\text{small}}$} perto de 1M de parâmetros ($1,093\text{M}$, $d_S=160$) e dobramos para $c_0=40$ em \textbf{$S_{\text{large}}$} ($4,365\text{M}$, $d_S=320$), mantendo-o cinco vezes menor que o professor (\textbf{21,666M}, $d_T=384$). As dimensões finais distintas ($160$, $320$ e $384$) alteram levemente o número de pesos das sondas lineares.
+  \item \textbf{Escala apenas na largura ($2\times$):} Os estágios têm $[c_0, 2c_0, 4c_0, 8c_0]$ canais. Após testar $c_0=32$ no protótipo ($\sim 2,8\text{M}$ parâmetros), reduzimos a base para $c_0=20$ a fim de posicionar \textbf{$S_{\text{small}}$} perto de 1M de parâmetros ($1,093\text{M}$, $d_S=160$) e dobramos para $c_0=40$ em \textbf{$S_{\text{large}}$} ($4,365\text{M}$, $d_S=320$), mantendo-o cinco vezes menor que o professor (\textbf{21,666M}, $d_T=384$). As dimensões de saída diferem entre todos os codificadores avaliados ($160$, $320$ e $384$), dando às sondas lineares e RBF capacidades ligeiramente distintas em todas as linhas, inclusive na comparação com o professor.
 \end{itemize}
 
 \begin{table}[t]
@@ -72,18 +72,18 @@ Desenhamos em PyTorch a família \texttt{StudentConvNet} sem cabeçalho de class
 \toprule
 \textbf{Codificador (Precisão)} & \textbf{Res.} & \textbf{Dim.} & \textbf{Parâm.} & \textbf{FLOPs/img} & \textbf{Latência ($B=64$)} \\
 \midrule
-$S_{\text{small}}$, $c_0=20$ (\texttt{fp32}) & $64^2$ & 160 & 1,093M & 437,0M & 17,48 ms (0,27 ms/img) \\
-$S_{\text{large}}$, $c_0=40$ (\texttt{fp32}) & $64^2$ & 320 & 4,365M & 1.739,0M & 44,40 ms (0,69 ms/img) \\
-DINO ViT-S/16 (\texttt{fp16}) & $224^2$ & 384 & 21,666M & 8.481,7M & 186,67 ms (2,92 ms/img) \\
+$S_{\text{small}}$, $c_0=20$ (\texttt{fp32}) & $64^2$ & 160 & 1,093M & 437,0M & 16,30 ms (0,25 ms/img) \\
+$S_{\text{large}}$, $c_0=40$ (\texttt{fp32}) & $64^2$ & 320 & 4,365M & 1.739,0M & 42,19 ms (0,66 ms/img) \\
+DINO ViT-S/16 (\texttt{fp16}) & $224^2$ & 384 & 21,666M & 8.481,7M & 182,24 ms (2,85 ms/img) \\
 \bottomrule
 \end{tabular}
 }
 \end{table}
 
 \subsection{Configurações, Vazão e Hiperparâmetros}
-Rodamos todos os treinos na GPU integrada de um \textbf{Apple M3 Pro} (\texttt{mps}, 18 GB de memória unificada), mantendo estudantes em \texttt{fp32} e professor em \texttt{fp16}. Na medição inicial de vazão com $B=128$, o \texttt{DataLoader} em CPU entregou $451,9$ img/s para pares de vistas. Ao portar as aumentações para a GPU, notamos que transformações diretas sobre o tensor 4D aplicariam o mesmo recorte ao lote inteiro, o que distorceria a covariância do VICReg; implementamos então grades afins independentes por amostra (\texttt{F.affine\_grid}) e desfoque gaussiano via convolução agrupada (\texttt{GPUSSLTransform}), chegando a \textbf{4.669,6 img/s} ($10,3\times$). Com o gargalo restrito às redes ($329,1$ img/s no passo VICReg de $S_{\text{small}}$, $153,7$ img/s em $S_{\text{large}}$ e $348,1$ img/s no \textit{forward} do professor a $224^2$), fixamos \textbf{20 épocas} ($168$ passos/época com \texttt{drop\_last=True}, $3.360$ passos no treino de 100\%) para concluir os 20 modelos em cerca de $8,5$ horas.
+Rodamos todos os treinos na GPU integrada de um \textbf{Apple M3 Pro} (\texttt{mps}, 18 GB de memória unificada), mantendo estudantes em \texttt{fp32} e professor em \texttt{fp16}. Na medição de vazão com $B=128$, o \texttt{DataLoader} em CPU entregou $548,2$ img/s para pares de vistas (\texttt{hue=0}). Usamos a biblioteca \texttt{lightly} apenas para \texttt{VICRegLoss} e substituímos sua classe de aumentação em CPU por um módulo equivalente em GPU (\texttt{GPUSSLTransform}): como transformações diretas sobre o tensor 4D aplicariam o mesmo recorte ao lote inteiro e distorceriam a covariância do VICReg, implementamos grades afins independentes por amostra (\texttt{F.affine\_grid}) e desfoque gaussiano via convolução agrupada, chegando a \textbf{4.646,7 img/s} ($8,5\times$). Com o gargalo restrito às redes ($295,5$ img/s no passo VICReg de $S_{\text{small}}$, $136,1$ img/s em $S_{\text{large}}$ e $324,6$ img/s no \textit{forward} do professor a $224^2$), fixamos \textbf{20 épocas} ($168$ passos/época com \texttt{drop\_last=True}, $3.360$ passos no treino de 100\%) para concluir os 20 modelos em cerca de $8,5$ horas.
 
-\textbf{Transformações.} No treino de B e C, usamos \texttt{RandomResizedCrop} ($64\times 64$, escala $[0,3; 1,0]$ para evitar recortes sem conteúdo em baixa resolução), espelhamento horizontal ($p=0,5$), \texttt{ColorJitter} ($0,4/0,4/0,4$, $p=0,8$), \texttt{RandomGrayscale} ($p=0,2$), \texttt{GaussianBlur} ($5\times 5$, $\sigma\in[0,1;2,0]$, $p=0,5$) e normalização ImageNet. Na extração de características (A, B, C e D), aplicamos apenas reescalonamento determinístico $[0,1]$ e normalização ImageNet, sem nada aleatório.
+\textbf{Transformações.} No treino de B e C, usamos \texttt{RandomResizedCrop} ($64\times 64$, escala $[0,3; 1,0]$ para evitar recortes sem conteúdo em baixa resolução), espelhamento horizontal ($p=0,5$), \texttt{ColorJitter} ($0,4/0,4/0,4$, $\text{hue}=0$, $p=0,8$), \texttt{RandomGrayscale} ($p=0,2$), \texttt{GaussianBlur} ($5\times 5$, $\sigma\in[0,1;2,0]$, $p=0,5$) e normalização ImageNet. Na extração de características (A, B, C e D), aplicamos redimensionamento e \texttt{CenterCrop} $64\times 64$ (operação espacialmente nula nas imagens quadradas nativas do EuroSAT), seguidos apenas de reescalonamento $[0,1]$ e normalização ImageNet.
 
 \textbf{Ausência de ajuste desigual em B e C.} Não fizemos busca de hiperparâmetros de treinamento nem para B nem para C. Rodamos apenas um teste curto de 2 épocas em $1.024$ imagens para verificar queda inicial da perda sem \texttt{NaN} e mantivemos os mesmos hiperparâmetros padrão da literatura nas duas linhas: otimizador \texttt{AdamW} ($\text{lr}=10^{-3}$, $\text{wd}=10^{-4}$), agendamento cosseno até $10^{-5}$, $B=128$, $20$ épocas e dimensão oculta $2048$ nos projetores.
 
@@ -95,62 +95,62 @@ Rodamos todos os treinos na GPU integrada de um \textbf{Apple M3 Pro} (\texttt{m
 
 \textbf{Linha D (Professor Congelado).} Checkpoint público \texttt{dino\_vits16}~\cite{caron2021dino} congelado em \texttt{eval()} (\texttt{no\_grad}, \texttt{fp16}), usando o token \texttt{[CLS]} ($d_T=384$). Na checagem inicial de sanidade, obteve desvio-padrão médio por dimensão L2 de $0,03824$, NMI de $0,7477$ no $k$-means e $94,72\%$ no $k$-NN.
 
-\textbf{Sementes, Sondas e Convenção de Desvio-Padrão.} Treinamos B e C (e inicializamos A) com \textbf{3 sementes} (\texttt{42, 43, 44}) em $S_{\text{small}}$ e \textbf{2 sementes} (\texttt{42, 43}) em $S_{\text{large}}$. Os vetores extraídos são normalizados em L2 e padronizados por um \texttt{StandardScaler} ajustado apenas no subconjunto de treino avaliado. Escolhemos $C_{\text{lin}}=1,0$ e $(C_{\text{rbf}}=10,0, \gamma=\text{``scale''})$ uma única vez por validação cruzada de 5 dobras dentro do treino na Linha B ($S_{\text{small}}$, \texttt{seed=42}, 100\% de rótulos) e congelamos esses valores para todos os codificadores. Em 100\% de rótulos, a SVM RBF usa subamostra estratificada fixa de $10.000$ exemplos de treino; no $k$-NN por cosseno, usamos $k=\min(20, n_{\text{por\_classe}})$. Reportamos média $\pm$ desvio-padrão populacional (\texttt{ddof=0}) calculado sobre todas as execuções combinadas $(\text{semente} \times \text{sorteio de rótulos})$, isto é, 9 valores em $S_{\text{small}}$ e 6 em $S_{\text{large}}$ nas frações $<100\%$, e 3 ou 2 valores em 100\%.
+\textbf{Sementes, Sondas e Convenção de Desvio-Padrão.} Treinamos B e C (e inicializamos A) com \textbf{3 sementes} (\texttt{42, 43, 44}) em $S_{\text{small}}$ e \textbf{2 sementes} (\texttt{42, 43}) em $S_{\text{large}}$. Nas SVMs, os vetores são normalizados em L2 e padronizados por um \texttt{StandardScaler} ajustado apenas no subconjunto de treino avaliado (\texttt{max\_iter=5000}, registrando $16$ avisos de convergência em $240$ ajustes nas subamostras maiores de $S_{\text{large}}$ em A e B); no $k$-NN por cosseno, aplicamos apenas a normalização L2 (sem \texttt{StandardScaler}, que alteraria os ângulos) e $k=\min(20, \min_c n_c)$, isto é, $k=16$ em 1\% de rótulos e $k=20$ nas demais frações. Escolhemos $C_{\text{lin}}=1,0$ e $(C_{\text{rbf}}=10,0, \gamma=\text{``scale''})$ uma única vez por validação cruzada de 5 dobras no treino da Linha B ($S_{\text{small}}$, \texttt{seed=42}, 100\% de rótulos) e congelamos esses valores para todos os codificadores. Sempre que $n_{\text{treino}} > 10.000$ -- o que ocorre tanto em 50\% ($10.800$) quanto em 100\% ($21.600$) dos rótulos --, a SVM RBF usa uma subamostra estratificada fixa de $10.000$ exemplos de treino. Reportamos média $\pm$ desvio-padrão amostral (\texttt{ddof=1}) sobre todas as execuções combinadas $(\text{semente} \times \text{sorteio de rótulos})$, isto é, 9 valores em $S_{\text{small}}$ e 6 em $S_{\text{large}}$ nas frações $<100\%$, e 3 ou 2 valores em 100\%.
 
 \section{Resultados Experimentais e Ablação}
 
 \begin{table*}[t]
 \centering
-\caption{Tabela principal de resultados no conjunto de teste do EuroSAT ($5.400$ imagens) para o regime principal (100\% dos dados não rotulados = $21.600$ imagens, 20 épocas). Valores indicam média $\pm$ desvio-padrão (\texttt{ddof=0}) combinando sementes e sorteios de rótulos. Valores $\pm 0,00$ indicam ausência de variação (avaliação determinística única em D a 100\%, ou coincidência das duas sementes de $S_{\text{large}}$ C em $95,98\%$). Em $S_{\text{large}}$ (100\% de rótulos, SVM Linear), as sementes individuais foram: \textbf{A}: $(71,56\%; 70,13\%)$, \textbf{B}: $(86,74\%; 87,44\%)$, \textbf{C}: $(95,98\%; 95,98\%)$.}
+\caption{Tabela principal de resultados no conjunto de teste do EuroSAT ($5.400$ imagens) para o regime principal (100\% dos dados não rotulados = $21.600$ imagens, 20 épocas). Valores indicam média $\pm$ desvio-padrão amostral (\texttt{ddof=1}) combinando sementes e sorteios de rótulos. Valores $\pm 0,00$ indicam ausência de variação (avaliação determinística única em D a 100\%, ou coincidência das duas sementes de $S_{\text{large}}$ C em $95,98\%$). Em $S_{\text{large}}$ (100\% de rótulos, SVM Linear), as sementes individuais foram: \textbf{A}: $(71,56\%; 70,13\%)$, \textbf{B}: $(86,74\%; 87,44\%)$, \textbf{C}: $(95,98\%; 95,98\%)$.}
 \label{tab:main_results}
 \resizebox{\textwidth}{!}{
 \begin{tabular}{llcccccccc}
 \toprule
 \textbf{Tamanho} & \textbf{Linha / Codificador} & \textbf{Fração} & \textbf{$k$-NN (\%)} & \textbf{SVM Linear (\%)} & \textbf{SVM RBF (\%)} & \textbf{$k$-Means NMI} & \textbf{$k$-Means ARI} & \textbf{Std L2} \\
 \midrule
-\multirow{12}{*}{\shortstack[l]{$S_{\text{small}}$\\(1,09M parâm.\\17,48 ms)}}
+\multirow{12}{*}{\shortstack[l]{$S_{\text{small}}$\\(1,09M parâm.\\16,30 ms)}}
  & \multirow{4}{*}{A: Aleatório (\texttt{eval})}
-   & 1\%   & $40,71 \pm 2,03$ & $50,05 \pm 0,95$ & $51,16 \pm 1,30$ & \multirow{4}{*}{$0,2430 \pm 0,0212$} & \multirow{4}{*}{$0,1323 \pm 0,0194$} & \multirow{4}{*}{$0,0457$} \\
- & & 10\%  & $56,36 \pm 0,98$ & $60,83 \pm 0,92$ & $63,22 \pm 0,66$ & & & \\
- & & 50\%  & $62,09 \pm 0,98$ & $63,78 \pm 0,77$ & $69,24 \pm 1,02$ & & & \\
- & & 100\% & $63,74 \pm 0,77$ & $64,57 \pm 0,79$ & $68,99 \pm 0,68$ & & & \\
+   & 1\%   & $43,19 \pm 1,63$ & $50,05 \pm 1,00$ & $51,16 \pm 1,37$ & \multirow{4}{*}{$0,2430 \pm 0,0260$} & \multirow{4}{*}{$0,1323 \pm 0,0237$} & \multirow{4}{*}{$0,0457$} \\
+ & & 10\%  & $56,36 \pm 1,04$ & $60,83 \pm 0,98$ & $63,22 \pm 0,70$ & & & \\
+ & & 50\%  & $62,09 \pm 1,04$ & $63,78 \pm 0,81$ & $69,24 \pm 1,09$ & & & \\
+ & & 100\% & $63,74 \pm 0,95$ & $64,57 \pm 0,97$ & $68,99 \pm 0,83$ & & & \\
 \cmidrule{2-9}
  & \multirow{4}{*}{B: Direto (VICReg)}
-   & 1\%   & $50,00 \pm 2,90$ & $65,05 \pm 1,93$ & $61,59 \pm 2,83$ & \multirow{4}{*}{$0,2798 \pm 0,0152$} & \multirow{4}{*}{$0,1599 \pm 0,0133$} & \multirow{4}{*}{$0,0592$} \\
- & & 10\%  & $65,69 \pm 2,95$ & $77,45 \pm 1,35$ & $76,46 \pm 1,69$ & & & \\
- & & 50\%  & $72,67 \pm 2,01$ & $81,03 \pm 1,18$ & $82,23 \pm 1,24$ & & & \\
- & & 100\% & $75,00 \pm 1,49$ & $81,62 \pm 1,10$ & $82,13 \pm 1,36$ & & & \\
+   & 1\%   & $51,00 \pm 2,99$ & $65,05 \pm 2,05$ & $61,59 \pm 3,00$ & \multirow{4}{*}{$0,2798 \pm 0,0186$} & \multirow{4}{*}{$0,1599 \pm 0,0163$} & \multirow{4}{*}{$0,0592$} \\
+ & & 10\%  & $65,69 \pm 3,13$ & $77,45 \pm 1,43$ & $76,46 \pm 1,79$ & & & \\
+ & & 50\%  & $72,67 \pm 2,14$ & $81,03 \pm 1,25$ & $82,23 \pm 1,31$ & & & \\
+ & & 100\% & $75,00 \pm 1,82$ & $81,62 \pm 1,35$ & $82,13 \pm 1,67$ & & & \\
 \cmidrule{2-9}
  & \multirow{4}{*}{C: Destilado (ViT$\to$CNN)}
-   & 1\%   & $84,12 \pm 1,19$ & $\mathbf{88,52 \pm 0,60}$ & $90,05 \pm 0,83$ & \multirow{4}{*}{$\mathbf{0,7110 \pm 0,0084}$} & \multirow{4}{*}{$\mathbf{0,6488 \pm 0,0103}$} & \multirow{4}{*}{$0,0453$} \\
- & & 10\%  & $91,47 \pm 0,48$ & $\mathbf{92,41 \pm 0,33}$ & $94,25 \pm 0,28$ & & & \\
- & & 50\%  & $93,64 \pm 0,23$ & $\mathbf{95,06 \pm 0,14}$ & $95,89 \pm 0,17$ & & & \\
- & & 100\% & $94,28 \pm 0,15$ & $\mathbf{95,52 \pm 0,04}$ & $95,91 \pm 0,16$ & & & \\
+   & 1\%   & $84,70 \pm 1,32$ & $\mathbf{88,52 \pm 0,63}$ & $90,05 \pm 0,88$ & \multirow{4}{*}{$\mathbf{0,7110 \pm 0,0103}$} & \multirow{4}{*}{$\mathbf{0,6488 \pm 0,0126}$} & \multirow{4}{*}{$0,0453$} \\
+ & & 10\%  & $91,47 \pm 0,50$ & $\mathbf{92,41 \pm 0,35}$ & $94,25 \pm 0,30$ & & & \\
+ & & 50\%  & $93,64 \pm 0,24$ & $\mathbf{95,06 \pm 0,15}$ & $95,89 \pm 0,18$ & & & \\
+ & & 100\% & $94,28 \pm 0,18$ & $\mathbf{95,52 \pm 0,05}$ & $95,91 \pm 0,19$ & & & \\
 \midrule
-\multirow{12}{*}{\shortstack[l]{$S_{\text{large}}$\\(4,37M parâm.\\44,40 ms)}}
+\multirow{12}{*}{\shortstack[l]{$S_{\text{large}}$\\(4,37M parâm.\\42,19 ms)}}
  & \multirow{4}{*}{A: Aleatório (\texttt{eval})}
-   & 1\%   & $39,42 \pm 1,64$ & $51,73 \pm 0,93$ & $54,05 \pm 1,55$ & \multirow{4}{*}{$0,2378 \pm 0,0098$} & \multirow{4}{*}{$0,1269 \pm 0,0011$} & \multirow{4}{*}{$0,0316$} \\
- & & 10\%  & $56,86 \pm 0,77$ & $64,57 \pm 1,04$ & $66,47 \pm 0,87$ & & & \\
- & & 50\%  & $63,74 \pm 0,75$ & $69,59 \pm 0,74$ & $72,52 \pm 0,80$ & & & \\
- & & 100\% & $65,94 \pm 0,40$ & $70,84 \pm 0,71$ & $71,96 \pm 0,63$ & & & \\
+   & 1\%   & $41,69 \pm 1,94$ & $51,76 \pm 1,04$ & $54,05 \pm 1,70$ & \multirow{4}{*}{$0,2378 \pm 0,0139$} & \multirow{4}{*}{$0,1269 \pm 0,0016$} & \multirow{4}{*}{$0,0316$} \\
+ & & 10\%  & $56,86 \pm 0,85$ & $64,57 \pm 1,14$ & $66,47 \pm 0,95$ & & & \\
+ & & 50\%  & $63,74 \pm 0,82$ & $69,59 \pm 0,82$ & $72,52 \pm 0,88$ & & & \\
+ & & 100\% & $65,94 \pm 0,56$ & $70,84 \pm 1,01$ & $71,96 \pm 0,89$ & & & \\
 \cmidrule{2-9}
  & \multirow{4}{*}{B: Direto (VICReg)}
-   & 1\%   & $54,07 \pm 2,12$ & $69,54 \pm 1,50$ & $66,42 \pm 1,71$ & \multirow{4}{*}{$0,3238 \pm 0,0266$} & \multirow{4}{*}{$0,1843 \pm 0,0146$} & \multirow{4}{*}{$0,0415$} \\
- & & 10\%  & $70,92 \pm 1,81$ & $82,10 \pm 0,42$ & $80,47 \pm 0,92$ & & & \\
- & & 50\%  & $77,13 \pm 1,35$ & $86,23 \pm 0,63$ & $85,60 \pm 0,73$ & & & \\
- & & 100\% & $78,96 \pm 1,26$ & $87,09 \pm 0,35$ & $85,61 \pm 0,63$ & & & \\
+   & 1\%   & $54,95 \pm 2,23$ & $69,56 \pm 1,63$ & $66,42 \pm 1,87$ & \multirow{4}{*}{$0,3238 \pm 0,0377$} & \multirow{4}{*}{$0,1843 \pm 0,0206$} & \multirow{4}{*}{$0,0415$} \\
+ & & 10\%  & $70,92 \pm 1,98$ & $82,10 \pm 0,46$ & $80,47 \pm 1,00$ & & & \\
+ & & 50\%  & $77,13 \pm 1,48$ & $86,23 \pm 0,69$ & $85,60 \pm 0,80$ & & & \\
+ & & 100\% & $78,96 \pm 1,78$ & $87,09 \pm 0,50$ & $85,61 \pm 0,89$ & & & \\
 \cmidrule{2-9}
  & \multirow{4}{*}{C: Destilado (ViT$\to$CNN)}
-   & 1\%   & $85,57 \pm 1,03$ & $\mathbf{89,92 \pm 0,47}$ & $90,86 \pm 0,56$ & \multirow{4}{*}{$\mathbf{0,7422 \pm 0,0057}$} & \multirow{4}{*}{$\mathbf{0,6926 \pm 0,0063}$} & \multirow{4}{*}{$0,0321$} \\
- & & 10\%  & $92,37 \pm 0,21$ & $\mathbf{93,59 \pm 0,12}$ & $95,06 \pm 0,22$ & & & \\
- & & 50\%  & $94,32 \pm 0,16$ & $\mathbf{95,05 \pm 0,14}$ & $96,61 \pm 0,11$ & & & \\
- & & 100\% & $\mathbf{94,96 \pm 0,04}$ & $\mathbf{95,98 \pm 0,00}$ & $96,33 \pm 0,09$ & & & \\
+   & 1\%   & $85,97 \pm 0,98$ & $\mathbf{89,92 \pm 0,52}$ & $90,86 \pm 0,62$ & \multirow{4}{*}{$\mathbf{0,7428 \pm 0,0091}$} & \multirow{4}{*}{$\mathbf{0,6931 \pm 0,0096}$} & \multirow{4}{*}{$0,0321$} \\
+ & & 10\%  & $92,37 \pm 0,23$ & $\mathbf{93,59 \pm 0,14}$ & $95,06 \pm 0,24$ & & & \\
+ & & 50\%  & $94,32 \pm 0,17$ & $\mathbf{95,05 \pm 0,15}$ & $96,61 \pm 0,12$ & & & \\
+ & & 100\% & $\mathbf{94,96 \pm 0,05}$ & $\mathbf{95,98 \pm 0,00}$ & $96,33 \pm 0,13$ & & & \\
 \midrule
-\multirow{4}{*}{\shortstack[l]{Professor\\(21,67M parâm.\\186,67 ms)}}
+\multirow{4}{*}{\shortstack[l]{Professor\\(21,67M parâm.\\182,24 ms)}}
  & \multirow{4}{*}{D: DINO ViT-S/16}
-   & 1\%   & $80,91 \pm 0,42$ & $88,86 \pm 0,08$ & $91,84 \pm 0,57$ & \multirow{4}{*}{$0,7477$} & \multirow{4}{*}{$0,6937$} & \multirow{4}{*}{$0,0382$} \\
- & & 10\%  & $90,96 \pm 0,14$ & $93,54 \pm 0,21$ & $96,42 \pm 0,14$ & & & \\
- & & 50\%  & $94,10 \pm 0,23$ & $94,83 \pm 0,29$ & $97,72 \pm 0,05$ & & & \\
+   & 1\%   & $81,76 \pm 0,49$ & $88,86 \pm 0,09$ & $91,84 \pm 0,70$ & \multirow{4}{*}{$0,7477$} & \multirow{4}{*}{$0,6937$} & \multirow{4}{*}{$0,0382$} \\
+ & & 10\%  & $90,96 \pm 0,17$ & $93,54 \pm 0,26$ & $96,42 \pm 0,17$ & & & \\
+ & & 50\%  & $94,10 \pm 0,28$ & $94,83 \pm 0,35$ & $97,72 \pm 0,06$ & & & \\
  & & 100\% & $94,72 \pm 0,00$ & $96,80 \pm 0,00$ & $97,74 \pm 0,00$ & & & \\
 \bottomrule
 \end{tabular}
@@ -160,13 +160,13 @@ Rodamos todos os treinos na GPU integrada de um \textbf{Apple M3 Pro} (\texttt{m
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.96\textwidth]{figs/curva_eficiencia_rotulos.pdf}
-\caption{Curvas de eficiência de rótulos (escala logarítmica no eixo horizontal vs.\ acurácia na SVM Linear) para $S_{\text{small}}$ (esquerda) e $S_{\text{large}}$ (direita). As faixas sombreadas indicam $\pm 1$ desvio padrão sobre sementes e sorteios de rótulos; no painel direito, marcadores individuais ($+$ e $\times$) exibem as duas sementes de $S_{\text{large}}$.}
+\caption{Curvas de eficiência de rótulos (escala logarítmica no eixo horizontal vs.\ acurácia na SVM Linear) para $S_{\text{small}}$ (esquerda) e $S_{\text{large}}$ (direita). As faixas sombreadas indicam $\pm 1$ desvio-padrão amostral sobre sementes e sorteios de rótulos; no painel direito, marcadores individuais ($+$ e $\times$) exibem as duas sementes de $S_{\text{large}}$.}
 \label{fig:label_eff}
 \end{figure*}
 
 A Tabela~\ref{tab:profiling} resume o perfil das arquiteturas, e a Tabela~\ref{tab:main_results} reúne as métricas das quatro linhas. Nenhum dos 20 modelos treinados colapsou ($\text{Std L2} \in [0,0316; 0,0592]$).
 
-\textbf{Eficiência de Rótulos.} Na Figura~\ref{fig:label_eff}, os filtros aleatórios (\textbf{Linha A}) já entregam $64,57\%$ em $S_{\text{small}}$ e $70,84\%$ em $S_{\text{large}}$ na SVM Linear com 100\% dos rótulos. Treinar do zero com VICReg (\textbf{Linha B}) acrescenta $+17,05$ p.p.\ em $S_{\text{small}}$ ($81,62\%$) e $+16,25$ p.p.\ em $S_{\text{large}}$ ($87,09\%$). A destilação (\textbf{Linha C}) vai a $95,52\%$ e $95,98\%$, ficando a pouco mais de $1$ p.p.\ do professor (\textbf{Linha D}, $96,80\%$). A diferença entre C e B é bem maior quando restam apenas \textbf{1\% dos rótulos} ($\sim$21 imagens por classe): C marca $88,52\%$ ($S_{\text{small}}$) e $89,92\%$ ($S_{\text{large}}$), abrindo $+23,47$ e $+20,38$ p.p.\ sobre B. Nesse mesmo ponto de 1\%, $S_{\text{large}}$ destilado ($89,92\%$) supera por $1,06$ p.p.\ o próprio professor ($88,86\%$) na SVM Linear; talvez ajustar o classificador linear em $320$ coordenadas em vez de $384$ reduza sobreajuste com só $216$ exemplos, hipótese que não isolamos experimentalmente.
+\textbf{Eficiência de Rótulos.} Na Figura~\ref{fig:label_eff}, os filtros aleatórios (\textbf{Linha A}) já entregam $64,57\%$ em $S_{\text{small}}$ e $70,84\%$ em $S_{\text{large}}$ na SVM Linear com 100\% dos rótulos. Treinar do zero com VICReg (\textbf{Linha B}) acrescenta $+17,05$ p.p.\ em $S_{\text{small}}$ ($81,62\%$) e $+16,25$ p.p.\ em $S_{\text{large}}$ ($87,09\%$). A destilação (\textbf{Linha C}) vai a $95,52\%$ e $95,98\%$, ficando a pouco mais de $1$ p.p.\ do professor (\textbf{Linha D}, $96,80\%$). A diferença entre C e B é bem maior quando restam apenas \textbf{1\% dos rótulos} ($16$ a $24$ imagens por classe): C marca $88,52\%$ ($S_{\text{small}}$) e $89,92\%$ ($S_{\text{large}}$), abrindo $+23,47$ e $+20,36$ p.p.\ sobre B. Nesse mesmo ponto de 1\%, $S_{\text{large}}$ destilado ($89,92\%$) supera por $1,06$ p.p.\ o próprio professor ($88,86\%$) na SVM Linear; talvez ajustar o classificador linear em $320$ coordenadas em vez de $384$ reduza sobreajuste com só $216$ exemplos, hipótese que não isolamos experimentalmente.
 
 \begin{figure*}[t]
 \centering
@@ -187,13 +187,13 @@ Para cruzar volume de dados com tamanho do estudante, comparamos \textbf{50\% ($
 
 Esperávamos que menos dados prejudicassem mais a Linha B do que a Linha C, aumentando $(C - B)$, e que esse efeito dependesse da capacidade do estudante. Na prática, o comportamento diferiu entre os dois tamanhos:
 \begin{itemize}
-  \item Em \textbf{$S_{\text{small}}$}, o efeito do volume de dados sobre o gap $(C - B)$ é \textbf{inconclusivo}: entre 50\% e 100\% dos dados, o gap muda apenas $\sim 1$ p.p.\ ($+15,94 \to +14,96$ p.p.\ a 10\% de rótulos; $+15,21 \to +13,90$ p.p.\ a 100\%), variação próxima do próprio desvio-padrão de B ($\approx 1,1\text{--}1,6$ p.p.), pois B e C sobem quase na mesma proporção.
-  \item Em \textbf{$S_{\text{large}}$}, o efeito do volume de dados é \textbf{claro}: ao passar de 50\% para 100\% dos dados, B sobe $+6,12$ p.p.\ a 10\% de rótulos e $+5,28$ p.p.\ a 100\% ($81,81\% \to 87,09\%$), enquanto C sobe $+2,00$ p.p.\ e $+0,90$ p.p.\ ($95,08\% \to 95,98\%$, já perto dos $96,80\%$ do professor). Com isso, o gap $(C - B)$ em $S_{\text{large}}$ cai $4,12$ p.p.\ a 10\% de rótulos ($+15,61 \to +11,49$ p.p.) e $4,38$ p.p.\ a 100\% ($+13,27 \to +8,89$ p.p.), contra desvios abaixo de $0,5$ p.p. Olhando na direção do tamanho em 100\% dos dados (100\% de rótulos), o gap cai de $+13,90$ p.p.\ ($S_{\text{small}}$) para $+8,89$ p.p.\ ($S_{\text{large}}$), queda de $5,01$ p.p.\ contra um desvio-padrão da ordem de $1$ p.p.
+  \item Em \textbf{$S_{\text{small}}$}, o efeito do volume de dados sobre o gap $(C - B)$ é \textbf{inconclusivo}: entre 50\% e 100\% dos dados, o gap muda apenas $\sim 1$ p.p.\ ($+15,94 \to +14,96$ p.p.\ a 10\% de rótulos; $+15,21 \to +13,90$ p.p.\ a 100\%), variação próxima do próprio desvio-padrão amostral de B ($\approx 1,4\text{--}1,8$ p.p.), pois B e C sobem quase na mesma proporção.
+  \item Em \textbf{$S_{\text{large}}$}, o efeito do volume de dados é \textbf{claro}: ao passar de 50\% para 100\% dos dados, B sobe $+6,12$ p.p.\ a 10\% de rótulos e $+5,28$ p.p.\ a 100\% ($81,81\% \to 87,09\%$), enquanto C sobe $+2,00$ p.p.\ e $+0,90$ p.p.\ ($95,08\% \to 95,98\%$, já perto dos $96,80\%$ do professor). Com isso, o gap $(C - B)$ em $S_{\text{large}}$ cai $4,12$ p.p.\ a 10\% de rótulos ($+15,61 \to +11,49$ p.p.) e $4,38$ p.p.\ a 100\% ($+13,27 \to +8,89$ p.p.), contra desvios de até $0,50$ p.p. Olhando na direção do tamanho em 100\% dos dados (100\% de rótulos), o gap cai de $+13,90$ p.p.\ ($S_{\text{small}}$) para $+8,89$ p.p.\ ($S_{\text{large}}$), queda de $5,01$ p.p.\ contra um desvio-padrão da ordem de $1,4$ p.p.
 \end{itemize}
 
 \begin{table}[t]
 \centering
-\caption{Grade de ablação (Acurácia SVM Linear em \% nas frações de 10\% e 100\% de rótulos): Volume Não Rotulado $\times$ Tamanho do Estudante. Para $S_{\text{large}}$ em 50\% de dados (100\% rótulos), sementes individuais: B=$(81,81\%;81,80\%)$, C=$(95,07\%;95,09\%)$.}
+\caption{Grade de ablação (Acurácia SVM Linear em \% nas frações de 10\% e 100\% de rótulos, \texttt{ddof=1}): Volume Não Rotulado $\times$ Tamanho do Estudante. Para $S_{\text{large}}$ em 50\% de dados (100\% rótulos), sementes individuais: B=$(81,81\%;81,80\%)$, C=$(95,07\%;95,09\%)$.}
 \label{tab:ablation}
 \resizebox{\columnwidth}{!}{
 \begin{tabular}{llccc}
@@ -202,24 +202,24 @@ Esperávamos que menos dados prejudicassem mais a Linha B do que a Linha C, aume
 \midrule
 \multirow{6}{*}{10\% Rótulos}
  & \multirow{3}{*}{50\% ($10,8$k)}
-   & Linha B & $73,67 \pm 1,61$ & $75,98 \pm 0,36$ \\
- & & Linha C & $89,61 \pm 0,60$ & $91,59 \pm 0,38$ \\
+   & Linha B & $73,67 \pm 1,70$ & $75,98 \pm 0,39$ \\
+ & & Linha C & $89,61 \pm 0,64$ & $91,59 \pm 0,42$ \\
  & & \textbf{Gap $(C-B)$} & $\mathbf{+15,94}$ \textbf{p.p.} & $\mathbf{+15,61}$ \textbf{p.p.} \\
 \cmidrule{2-5}
  & \multirow{3}{*}{100\% ($21,6$k)}
-   & Linha B & $77,45 \pm 1,35$ & $82,10 \pm 0,42$ \\
- & & Linha C & $92,41 \pm 0,33$ & $93,59 \pm 0,12$ \\
+   & Linha B & $77,45 \pm 1,43$ & $82,10 \pm 0,46$ \\
+ & & Linha C & $92,41 \pm 0,35$ & $93,59 \pm 0,14$ \\
  & & \textbf{Gap $(C-B)$} & $\mathbf{+14,96}$ \textbf{p.p.} & $\mathbf{+11,49}$ \textbf{p.p.} \\
 \midrule
 \multirow{6}{*}{100\% Rótulos}
  & \multirow{3}{*}{50\% ($10,8$k)}
-   & Linha B & $77,91 \pm 1,50$ & $81,81 \pm 0,01$ \\
- & & Linha C & $93,12 \pm 0,47$ & $95,08 \pm 0,01$ \\
+   & Linha B & $77,91 \pm 1,83$ & $81,81 \pm 0,01$ \\
+ & & Linha C & $93,12 \pm 0,58$ & $95,08 \pm 0,01$ \\
  & & \textbf{Gap $(C-B)$} & $\mathbf{+15,21}$ \textbf{p.p.} & $\mathbf{+13,27}$ \textbf{p.p.} \\
 \cmidrule{2-5}
  & \multirow{3}{*}{100\% ($21,6$k)}
-   & Linha B & $81,62 \pm 1,10$ & $87,09 \pm 0,35$ \\
- & & Linha C & $95,52 \pm 0,04$ & $95,98 \pm 0,00$ \\
+   & Linha B & $81,62 \pm 1,35$ & $87,09 \pm 0,50$ \\
+ & & Linha C & $95,52 \pm 0,05$ & $95,98 \pm 0,00$ \\
  & & \textbf{Gap $(C-B)$} & $\mathbf{+13,90}$ \textbf{p.p.} & $\mathbf{+8,89}$ \textbf{p.p.} \\
 \bottomrule
 \end{tabular}
@@ -229,7 +229,7 @@ Esperávamos que menos dados prejudicassem mais a Linha B do que a Linha C, aume
 \begin{figure*}[t]
 \centering
 \includegraphics[width=0.92\textwidth]{figs/convergencia_e_custo.pdf}
-\caption{Convergência relativa da perda ao longo das 20 épocas (esquerda) e relação entre tempo local de treino no Apple M3 Pro e acurácia na SVM Linear a 100\% de rótulos (direita).}
+\caption{Convergência relativa média da perda ao longo das 20 épocas (esquerda) e relação entre tempo local de treino no Apple M3 Pro e acurácia na SVM Linear a 100\% de rótulos (direita).}
 \label{fig:cost}
 \end{figure*}
 
@@ -237,18 +237,18 @@ Esperávamos que menos dados prejudicassem mais a Linha B do que a Linha C, aume
 
 Organizamos a análise em torno das seis questões centrais do estudo.
 
-\textbf{1. A destilação supera o treino direto? Muda com a fração de rótulos?} Com 20 épocas e B treinado por VICReg, C fica acima de B em todas as frações e nos dois tamanhos. As diferenças na SVM Linear ($+8,89$ a $+23,47$ p.p.) superam com folga o desvio-padrão entre sementes, que chega a $1,93\%$ na SVM Linear e $2,95\%$ no $k$-NN. O vencedor não se inverte até 100\% de rótulos, mas a vantagem cai quase pela metade entre 1\% e 100\% ($+23,47 \to +13,90$ p.p.\ em $S_{\text{small}}$; $+20,38 \to +8,89$ p.p.\ em $S_{\text{large}}$). Uma hipótese é que mais rótulos ajudem a SVM a ignorar direções ruidosas de B. Essa margem também reflete o uso do VICReg em B: um treino direto com objetivo mais forte, como o próprio DINO com \textit{multi-crop}, ou com mais épocas deve elevar B e diminuir (ou inverter) a distância para C.
+\textbf{1. A destilação supera o treino direto? Muda com a fração de rótulos?} Com 20 épocas e B treinado por VICReg, C fica acima de B em todas as frações e nos dois tamanhos. As diferenças na SVM Linear ($+8,89$ a $+23,47$ p.p.) superam com folga o desvio-padrão amostral entre sementes e sorteios, que chega a $2,05\%$ na SVM Linear e $3,13\%$ no $k$-NN. O vencedor não se inverte até 100\% de rótulos, mas a vantagem cai quase pela metade entre 1\% e 100\% ($+23,47 \to +13,90$ p.p.\ em $S_{\text{small}}$; $+20,36 \to +8,89$ p.p.\ em $S_{\text{large}}$). Uma hipótese é que mais rótulos ajudem a SVM a ignorar direções ruidosas de B. Essa margem também reflete o uso do VICReg em B: um treino direto com objetivo mais forte, como o próprio DINO com \textit{multi-crop}, ou com mais épocas deve elevar B e diminuir (ou inverter) a distância para C.
 
-\textbf{2. Quanto do professor sobrevive à compressão ($C$ vs.\ $D$)?} Fora do ImageNet, $S_{\text{small}}$ retém $98,7\%$ da acurácia linear do professor ($95,52\%$ contra $96,80\%$) usando $19,8\times$ menos parâmetros, $19,4\times$ menos FLOPs e latência $10,7\times$ menor (\texttt{fp32} no estudante contra \texttt{fp16} no professor). Já $S_{\text{large}}$ retém $99,2\%$ na SVM Linear ($95,98\%$) e chega a $94,96\%$ no $k$-NN (contra $94,72\%$ do professor), com $5,0\times$ menos parâmetros e latência $4,2\times$ menor.
+\textbf{2. Quanto do professor sobrevive à compressão ($C$ vs.\ $D$)?} Fora do ImageNet, $S_{\text{small}}$ retém $98,7\%$ da acurácia linear do professor ($95,52\%$ contra $96,80\%$) usando $19,8\times$ menos parâmetros, $19,4\times$ menos FLOPs e latência $11,2\times$ menor (\texttt{fp32} no estudante contra \texttt{fp16} no professor). Já $S_{\text{large}}$ retém $99,2\%$ na SVM Linear ($95,98\%$) e chega a $94,96\%$ no $k$-NN (contra $94,72\%$ do professor), com $5,0\times$ menos parâmetros e latência $4,3\times$ menor.
 
 \textbf{3. O desvio pelo professor valeu a pena em acurácia por GPU-hora?} No M3 Pro (Figura~\ref{fig:cost}), 20 épocas em 100\% dos dados custaram $0,361$ GPU-h em B ($21,7$ min) e $0,514$ GPU-h em C ($30,8$ min, sendo $21,4$ min no professor) para $S_{\text{small}}$; para $S_{\text{large}}$, custaram $0,778$ GPU-h em B ($46,7$ min) e $0,721$ GPU-h em C ($43,3$ min, com $21,3$ min no professor), pois B retropropaga duas vistas na rede larga e C apenas uma. Para o pré-treino do professor~\cite{caron2021dino}, o \texttt{README.md} do repositório oficial \texttt{facebookresearch/dino} informa $1,75$ dia em 8 V100 para 100 épocas ($336$ V100 GPU-h) e $2,6$ dias em 16 V100 para 300 épocas ($\approx 998$ V100 GPU-h). Já os arquivos \texttt{args.txt} e \texttt{dino\_deitsmall16\_pretrain\_log.txt} do checkpoint \texttt{dino\_vits16} mostram 800 épocas em 16 V100, o que dá $\approx 2.660$ V100 GPU-h por extrapolação linear das 300 épocas. Tomando o ganho sobre A na SVM Linear a 100\% de rótulos e ressalvando que somamos horas de V100 e de M3 Pro, B rende $17,05 / 0,361 \approx \mathbf{47,2}$ p.p./GPU-h em $S_{\text{small}}$ e $16,25 / 0,778 \approx \mathbf{20,9}$ p.p./GPU-h em $S_{\text{large}}$. Em C, somando as $2.660$ h estimadas do professor, a razão cai para $30,95 / (2.660 + 0,514) \approx \mathbf{0,012}$ p.p./GPU-h em $S_{\text{small}}$ ($\approx 0,031$ com $998$ h; $\approx 0,092$ com $336$ h) e $25,14 / (2.660 + 0,721) \approx \mathbf{0,009}$ p.p./GPU-h em $S_{\text{large}}$. Em resumo: pagando o pré-treino do professor, C perde por ordens de grandeza; reutilizando um checkpoint público (custo marginal zero), C ganha ($60,2$ e $34,9$ p.p./GPU-h local).
 
-\textbf{4. Os diagnósticos não supervisionados concordam com as sondas?} Nem sempre. Em $S_{\text{large}}$, a Linha B alcança $87,09\%$ na SVM Linear (acima da SVM RBF, $85,61\%$), mas fica com $\text{NMI}=0,3238$ no $k$-means, longe de C ($0,7422$) e D ($0,7477$), como mostra o t-SNE da Figura~\ref{fig:tsne}. Uma hipótese é que a regularização de variância e covariância do VICReg espalhe energia por todas as 320 dimensões, inclusive ruídos de brilho ou textura irrelevantes às classes; a SVM supervisionada reduz o peso dessas coordenadas, mas o $k$-means pesa todas as direções L2 por igual. O DINO, por usar centralização e \textit{sharpening} sobre saídas categóricas, tende a formar grupos mais compactos que C herda. Não testamos essa hipótese isoladamente.
+\textbf{4. Os diagnósticos não supervisionados concordam com as sondas?} Nem sempre. Em $S_{\text{large}}$, a Linha B alcança $87,09\%$ na SVM Linear (acima da SVM RBF, $85,61\%$), mas fica com $\text{NMI}=0,3238$ no $k$-means, longe de C ($0,7428$) e D ($0,7477$), como mostra o t-SNE da Figura~\ref{fig:tsne}. Uma hipótese é que a regularização de variância e covariância do VICReg espalhe energia por todas as 320 dimensões, inclusive ruídos de brilho ou textura irrelevantes às classes; a SVM supervisionada reduz o peso dessas coordenadas, mas o $k$-means pesa todas as direções L2 por igual. O DINO, por usar centralização e \textit{sharpening} sobre saídas categóricas, tende a formar grupos mais compactos que C herda. Não testamos essa hipótese isoladamente.
 
-\textbf{5 e 6. Escala do estudante e limitação do orçamento curto.} Na Figura~\ref{fig:gap_ablation}, o gap $(C - B)$ cai de $S_{\text{small}}$ para $S_{\text{large}}$ em todas as frações de rótulos ($-5,01$ p.p.\ a 100\% de rótulos), sem atingir o cruzamento ($B \ge C$). Na Figura~\ref{fig:cost} (esquerda), a perda relativa de B fica quase horizontal perto da época 20: o agendamento cosseno até $10^{-5}$ pode contribuir para esse achatamento, embora C use o mesmo agendamento e continue descendo, e a perda bruta do VICReg é por si só um indicador fraco de convergência das representações. A evidência de subtreino vem, portanto, da comparação com a literatura de métodos \textit{joint-embedding}, que costuma treinar por $200$--$800$ épocas. A redução do gap é consistente com a hipótese do projeto, mas com duas ressalvas: avaliamos só dois tamanhos e dobrar a largura também dobrou a dimensão final ($160$ para $320$).
+\textbf{5 e 6. Escala do estudante e limitação do orçamento curto.} Na Figura~\ref{fig:gap_ablation}, o gap $(C - B)$ cai de $S_{\text{small}}$ para $S_{\text{large}}$ em todas as frações de rótulos ($-5,01$ p.p.\ a 100\% de rótulos), sem atingir o cruzamento ($B \ge C$). Na Figura~\ref{fig:cost} (esquerda), a perda relativa média de B fica quase horizontal perto da época 20: o agendamento cosseno até $10^{-5}$ pode contribuir para esse achatamento, embora C use o mesmo agendamento e continue descendo, e a perda bruta do VICReg é por si só um indicador fraco de convergência das representações. A evidência de subtreino vem, portanto, da comparação com a literatura de métodos \textit{joint-embedding}, que costuma treinar por $200$--$800$ épocas. A redução do gap é consistente com a hipótese do projeto, mas com duas ressalvas: avaliamos só dois tamanhos e dobrar a largura também dobrou a dimensão final ($160$ para $320$).
 
 \section{Conclusão}
-No EuroSAT ($64\times 64$) sob 20 épocas de treino, destilar o DINO ViT-S/16 congelado rendeu ConvNets de $1,09\text{M}$ e $4,37\text{M}$ parâmetros a menos de $1,3$ p.p.\ da acurácia linear do professor, reduzindo a latência em até $10,7\times$ e superando o treino direto com VICReg em todas as frações de rótulos. A diferença $(C - B)$ diminuiu quando combinamos o estudante maior com 100\% dos dados não rotulados ($+8,89$ p.p., contra $+15,21$ p.p.\ no menor modelo com 50\% dos dados), mas não houve cruzamento ($B \ge C$) neste orçamento. Com treinos bem mais longos ou um objetivo direto mais forte em B, como o próprio DINO, essa distância deve diminuir ainda mais; além disso, o ganho por GPU-hora da destilação só compensa quando reutilizamos um professor público já pré-treinado.
+No EuroSAT ($64\times 64$) sob 20 épocas de treino, destilar o DINO ViT-S/16 congelado rendeu ConvNets de $1,09\text{M}$ e $4,37\text{M}$ parâmetros a menos de $1,3$ p.p.\ da acurácia linear do professor, reduzindo a latência em até $11,2\times$ e superando o treino direto com VICReg em todas as frações de rótulos. A diferença $(C - B)$ diminuiu quando combinamos o estudante maior com 100\% dos dados não rotulados ($+8,89$ p.p., contra $+15,21$ p.p.\ no menor modelo com 50\% dos dados), mas não houve cruzamento ($B \ge C$) neste orçamento. Com treinos bem mais longos ou um objetivo direto mais forte em B, como o próprio DINO, essa distância deve diminuir ainda mais; além disso, o ganho por GPU-hora da destilação só compensa quando reutilizamos um professor público já pré-treinado.
 
 \small
 \bibliographystyle{plain}
