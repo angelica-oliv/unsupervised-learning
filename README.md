@@ -1,6 +1,6 @@
 # MO433 — Aprendizado Não Supervisionado (UNICAMP)
 
-Repositório com os códigos das aulas práticas e o **Projeto Final** da disciplina **MO433 — Aprendizado Não Supervisionado** do Instituto de Computação da UNICAMP (Prof. Dr. Alexandre X. Falcão).
+Repositório com os notebooks das aulas práticas e o **Projeto Final** da disciplina **MO433 — Aprendizado Não Supervisionado** do Instituto de Computação da UNICAMP (Prof. Dr. Alexandre X. Falcão).
 
 ---
 
@@ -17,15 +17,12 @@ Investigação experimental controlada comparando **destilação não supervisio
 
 ---
 
-## 📚 Códigos e Notebooks das Aulas da Disciplina
+## 📚 Notebooks das Aulas da Disciplina
 
 - `IntroductionToUnsupervisedLearning/` — Introdução ao Aprendizado Não Supervisionado
 - `ProbabilityDensityFunctions/` — Estimação de Funções de Densidade de Probabilidade
 - `DimReductionDataVisualization/` — Redução de Dimensionalidade e Visualização de Dados (PCA, t-SNE, UMAP)
 - `Class 4 UnsupervisedFeatureLearningCNNs/` — Aprendizado Não Supervisionado de Características em CNNs (Autoencoders, SimCLR, BYOL, DINO, LeJEPA)
-- `DataClustering Class 5/` — Agrupamento de Dados (*Clustering*)
 - `IntroductionToImageGeneration Class 6/` — Introdução à Geração de Imagens
-- `ImageGenerationByGANs - Aula 7/` — Geração de Imagens com GANs
-- `ImageGenerationByDiffusionModels - Class 8/` — Modelos de Difusão
 - `ImageGenerationByStableDiffusion - Class 9/` — Geração com *Stable Diffusion*
 - `python_environment/` — Arquivos de configuração do ambiente Conda (`mo433`)

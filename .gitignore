@@ -55,3 +55,26 @@ ImageGenerationByStableDiffusion - Class 9/toys_model/
 # Duplicate downloaded spec PDF & intermediate TeX output
 Project/mo433_project (1).pdf
 Project/report/main.pdf
+
+# PDFs mantidos apenas localmente (somente o relatorio e suas figuras sao versionados)
+*.pdf
+!Project/report/relatorio_mo433.pdf
+!Project/report/figs/*.pdf
+
+# Material das aulas mantido apenas localmente (somente os notebooks sao versionados)
+/IntroductionToUnsupervisedLearning/*
+!/IntroductionToUnsupervisedLearning/*.ipynb
+/ProbabilityDensityFunctions/*
+!/ProbabilityDensityFunctions/*.ipynb
+/DimReductionDataVisualization/*
+!/DimReductionDataVisualization/*.ipynb
+/Class 4 UnsupervisedFeatureLearningCNNs/*
+!/Class 4 UnsupervisedFeatureLearningCNNs/*.ipynb
+!/Class 4 UnsupervisedFeatureLearningCNNs/UnsupervisedFeatureLearningCNNs_Summary.md
+/IntroductionToImageGeneration Class 6/*
+!/IntroductionToImageGeneration Class 6/*.ipynb
+/ImageGenerationByStableDiffusion - Class 9/*
+!/ImageGenerationByStableDiffusion - Class 9/*.ipynb
+/DataClustering Class 5/
+/ImageGenerationByGANs - Aula 7/
+/ImageGenerationByDiffusionModels - Class 8/
