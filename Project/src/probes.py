@@ -1,10 +1,11 @@
 """Probing evaluations and unsupervised diagnostics for MO433 Project.
 Implements Section 3.6 & 3.7 with strict fairness:
-1. Feature extraction with deterministic transform and disk caching.
+1. Feature extraction with deterministic transform and disk caching (supports --force).
 2. Standardized preprocessing: L2-norm + StandardScaler fitted strictly on the training subset.
 3. Hyperparameter selection via 5-fold CV strictly within the 100% training split on Row B once,
-   then frozen identically across all 4 encoders and all label fractions.
-4. Probes: k-NN (cosine metric, k = min(20, n_per_class)), Linear SVM, RBF SVM.
+   validated against feature dimension/source tag, then frozen identically across all encoders.
+4. Probes: k-NN (cosine metric on L2-normalized features, k = min(20, min_class_count)),
+   Linear SVM (tracking convergence), and RBF SVM.
 5. Unsupervised Diagnostics: per-dimension L2 std check, k-Means (NMI & ARI on L2-normalized
    test features), and 2D t-SNE & UMAP projections with identical parameters across encoders.
 """
@@ -20,7 +21,7 @@ from torch.utils.data import DataLoader
 from sklearn.preprocessing import StandardScaler
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import LinearSVC, SVC
-from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.model_selection import StratifiedKFold, cross_val_score, train_test_split
 from sklearn.cluster import KMeans
 from sklearn.metrics import accuracy_score, normalized_mutual_info_score, adjusted_rand_score
 from sklearn.manifold import TSNE
@@ -39,13 +40,10 @@ def extract_features(
     loader: DataLoader,
     device: torch.device,
     cache_path: str = None,
+    force: bool = False,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Extracts deterministic features with model strictly in eval() mode and caches to disk.
-
-    Note for Row A (Random Baseline): model.eval() keeps BatchNorm layers using their default
-    running statistics (mean=0, var=1), preventing any batch-composition dependence (Section 2.1).
-    """
-    if cache_path is not None and os.path.exists(cache_path):
+    """Extracts deterministic features with model strictly in eval() mode and caches to disk."""
+    if not force and cache_path is not None and os.path.exists(cache_path):
         data = np.load(cache_path)
         return data["feats"], data["labels"]
 
@@ -75,7 +73,7 @@ def preprocess_features(
     X_train: np.ndarray,
     X_test: np.ndarray,
 ) -> Tuple[np.ndarray, np.ndarray]:
-    """Standardizes representations according to Section 3.6:
+    """Standardizes representations for SVM probes:
     1. L2-normalize each feature vector.
     2. Fit StandardScaler strictly on the training split subset, then transform both.
     """
@@ -104,20 +102,23 @@ def check_embedding_std(embeddings: np.ndarray) -> Dict[str, float]:
 def tune_svm_hyperparameters(
     X_train_raw: np.ndarray,
     y_train: np.ndarray,
-    save_path: str = "./outputs/frozen_svm_hparams.json",
+    save_path: str = "./outputs/results/frozen_svm_hparams.json",
+    source_tag: str = "rowB_data100_small_seed42",
     max_cv_samples: int = 8000,
+    force: bool = False,
 ) -> Dict:
     """Selects LinearSVC (C) and RBF SVC (C, gamma) ONCE via 5-fold CV within the training split
-    on Row B at 100% labels (Section 3.6), then freezes and saves them for all encoders.
+    on Row B at 100% labels, validating cache metadata before reuse.
     """
-    if os.path.exists(save_path):
+    if not force and os.path.exists(save_path):
         with open(save_path, "r") as f:
-            return json.load(f)
+            cached = json.load(f)
+        if cached.get("n_features", X_train_raw.shape[1]) == X_train_raw.shape[1] and cached.get("source_tag", source_tag) == source_tag:
+            cached.setdefault("source_tag", source_tag)
+            cached.setdefault("n_features", int(X_train_raw.shape[1]))
+            return cached
 
-    rng = np.random.RandomState(42)
     if len(y_train) > max_cv_samples:
-        # Stratified subsample strictly inside training split for fast 5-fold RBF CV
-        from sklearn.model_selection import train_test_split
         idx, _ = train_test_split(
             np.arange(len(y_train)),
             train_size=max_cv_samples,
@@ -140,7 +141,7 @@ def tune_svm_hyperparameters(
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
         for c_val in [0.01, 0.1, 1.0, 10.0]:
-            clf = LinearSVC(C=c_val, max_iter=3000, random_state=42, dual="auto")
+            clf = LinearSVC(C=c_val, max_iter=5000, random_state=42, dual="auto")
             scores = cross_val_score(clf, X_scaled, y_sub, cv=skf, scoring="accuracy", n_jobs=-1)
             mean_sc = float(np.mean(scores))
             if mean_sc > best_lin_score:
@@ -161,6 +162,8 @@ def tune_svm_hyperparameters(
                 best_rbf_gamma = g_val
 
     result = {
+        "source_tag": source_tag,
+        "n_features": int(X_train_raw.shape[1]),
         "linear_C": best_lin_c,
         "linear_cv_acc": round(best_lin_score, 5),
         "rbf_C": best_rbf_c,
@@ -181,17 +184,40 @@ def evaluate_knn(
     y_test: np.ndarray,
     num_classes: int = 10,
 ) -> float:
-    """Evaluates k-NN probe with cosine distance and k = min(20, n_per_class) (Section 3.6)."""
-    n_per_class = max(1, len(y_train) // num_classes)
+    """Evaluates k-NN probe with cosine distance on L2-normalized features using literal
+    per-class minimum sample count: k = min(20, min_c n_c).
+    """
+    counts = np.bincount(np.asarray(y_train, dtype=np.int64), minlength=num_classes)
+    nonzero_counts = counts[counts > 0]
+    n_per_class = max(1, int(nonzero_counts.min())) if len(nonzero_counts) > 0 else 1
     k = min(20, n_per_class)
 
     X_tr = l2_normalize(X_train_raw)
     X_te = l2_normalize(X_test_raw)
 
-    knn = KNeighborsClassifier(n_neighbors=k, metric="cosine", n_jobs=-1)
+    knn = KNeighborsClassifier(n_neighbors=k, metric="cosine", n_jobs=1)
     knn.fit(X_tr, y_train)
     preds = knn.predict(X_te)
     return float(accuracy_score(y_test, preds))
+
+
+def evaluate_linear_svm_with_status(
+    X_train_scaled: np.ndarray,
+    y_train: np.ndarray,
+    X_test_scaled: np.ndarray,
+    y_test: np.ndarray,
+    C: float = 1.0,
+) -> Tuple[float, bool]:
+    """Evaluates LinearSVC probe with frozen C and tracks whether optimization converged."""
+    converged = True
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", ConvergenceWarning)
+        clf = LinearSVC(C=C, max_iter=5000, random_state=42, dual="auto")
+        clf.fit(X_train_scaled, y_train)
+        if any(issubclass(w.category, ConvergenceWarning) for w in caught):
+            converged = False
+    preds = clf.predict(X_test_scaled)
+    return float(accuracy_score(y_test, preds)), converged
 
 
 def evaluate_linear_svm(
@@ -202,12 +228,8 @@ def evaluate_linear_svm(
     C: float = 1.0,
 ) -> float:
     """Evaluates LinearSVC probe with frozen C."""
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore", ConvergenceWarning)
-        clf = LinearSVC(C=C, max_iter=3000, random_state=42, dual="auto")
-        clf.fit(X_train_scaled, y_train)
-    preds = clf.predict(X_test_scaled)
-    return float(accuracy_score(y_test, preds))
+    acc, _ = evaluate_linear_svm_with_status(X_train_scaled, y_train, X_test_scaled, y_test, C=C)
+    return acc
 
 
 def evaluate_rbf_svm(
@@ -221,11 +243,10 @@ def evaluate_rbf_svm(
 ) -> float:
     """Evaluates RBF-kernel SVC probe with frozen C and gamma.
 
-    Subsamples to max_train_samples=10000 deterministically at 100% fraction as suggested
-    on Page 9 of Section 3.6.
+    Deterministically subsamples to max_train_samples=10000 whenever len(X_train) > 10000
+    (which applies at both the 50% = 10,800 and 100% = 21,600 EuroSAT fractions).
     """
     if len(X_train_scaled) > max_train_samples:
-        from sklearn.model_selection import train_test_split
         idx, _ = train_test_split(
             np.arange(len(y_train)),
             train_size=max_train_samples,

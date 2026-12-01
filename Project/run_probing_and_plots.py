@@ -1,39 +1,52 @@
 #!/usr/bin/env python3
-"""MO433 Project - Phase 4 Complete Probing, Diagnostics & Publication Figures Generator.
+"""MO433 Project - Phase 4 Complete Probing, Diagnostics & Data-Driven Publication Figures.
 
 Implements Sections 3.6, 3.7, 3.8, 5, and 6:
 1. Selects SVM hyperparameters (C_linear, C_rbf, gamma_rbf) ONCE via 5-fold CV strictly inside
    the 100% training split on Row B (S_small, seed=42, data100), then freezes them everywhere.
-2. Evaluates all encoders (A, B, C, D) across:
+2. Evaluates all encoders (A, B, C, D) in parallel across:
    - Both student sizes (S_small: 3 seeds; S_large: 2 seeds + individual seed runs recorded)
-   - Both unlabeled data settings (100% main comparison & 50% mandatory ablation)
+   - Both unlabeled data settings (100% main comparison & 50% ablation)
    - All 4 label fractions (1%, 10%, 50%, 100%) x 3 independent stratified draws (0, 1, 2)
-   - All 3 probes (k-NN cosine, Linear SVM, RBF SVM)
+   - All 3 probes (k-NN cosine with per-class min k, Linear SVM tracking convergence, RBF SVM)
    - Unsupervised diagnostics (per-dim L2 std, k-Means NMI & ARI on test set)
-3. Exports structured JSON and CSV tables to ./outputs/results/ and publication-quality Portuguese
-   figures (.pdf + .png) directly into ./report/figs/ for the Overleaf report.
+3. Uses sample standard deviation (ddof=1) when pooling >1 runs, exports main_results_table.csv
+   (including FeatDim) and ablation_results_table.csv, and generates 100% data-driven figures.
 """
 
+import argparse
 import csv
 import json
 import os
 import numpy as np
+from joblib import Parallel, delayed
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+from src.utils import get_device, get_hardware_label
 from src.dataset import load_label_subsets, EUROSAT_CLASSES
 from src.probes import (
     preprocess_features,
     tune_svm_hyperparameters,
     evaluate_knn,
-    evaluate_linear_svm,
+    evaluate_linear_svm_with_status,
     evaluate_rbf_svm,
     evaluate_kmeans,
     check_embedding_std,
     compute_2d_tsne,
-    compute_2d_umap,
 )
+
+
+def sample_std(values) -> float:
+    arr = np.asarray(values, dtype=np.float64)
+    if arr.size <= 1:
+        return 0.0
+    return float(np.std(arr, ddof=1))
+
+
+def fmt_pt(val: float, decimals: int = 2) -> str:
+    return f"{val:.{decimals}f}".replace(".", ",")
 
 
 def load_cached_npz(tag: str):
@@ -42,17 +55,11 @@ def load_cached_npz(tag: str):
     return tr["feats"], tr["labels"], te["feats"], te["labels"]
 
 
-def probe_single_encoder(
-    X_train_raw: np.ndarray,
-    y_train: np.ndarray,
-    X_test_raw: np.ndarray,
-    y_test: np.ndarray,
-    subsets: dict,
-    svm_hparams: dict,
-) -> dict:
-    """Runs all 3 probes across all 4 fractions and 3 stratified draws, plus k-Means & std."""
+def probe_single_tag(tag: str, subsets: dict, svm_hparams: dict) -> tuple:
+    X_train_raw, y_train, X_test_raw, y_test = load_cached_npz(tag)
     fractions = [0.01, 0.10, 0.50, 1.00]
     res_by_frac = {}
+    non_converged = 0
 
     for frac in fractions:
         draws = [0] if frac == 1.0 else [0, 1, 2]
@@ -64,7 +71,12 @@ def probe_single_encoder(
 
             knn_acc = evaluate_knn(X_tr_sub, y_tr_sub, X_test_raw, y_test, num_classes=10) * 100.0
             X_tr_sc, X_te_sc = preprocess_features(X_tr_sub, X_test_raw)
-            lin_acc = evaluate_linear_svm(X_tr_sc, y_tr_sub, X_te_sc, y_test, C=svm_hparams["linear_C"]) * 100.0
+            lin_acc_raw, converged = evaluate_linear_svm_with_status(
+                X_tr_sc, y_tr_sub, X_te_sc, y_test, C=svm_hparams["linear_C"]
+            )
+            if not converged:
+                non_converged += 1
+            lin_acc = lin_acc_raw * 100.0
             rbf_acc = evaluate_rbf_svm(
                 X_tr_sc, y_tr_sub, X_te_sc, y_test,
                 C=svm_hparams["rbf_C"], gamma=svm_hparams["rbf_gamma"], max_train_samples=10000
@@ -85,24 +97,23 @@ def probe_single_encoder(
 
     km = evaluate_kmeans(X_test_raw, y_test, n_clusters=10)
     std_info = check_embedding_std(X_test_raw)
-    return {
+    return tag, {
         "fractions": res_by_frac,
         "kmeans_nmi": round(km["nmi"], 4),
         "kmeans_ari": round(km["ari"], 4),
         "embed_std": round(std_info["mean_std"], 5),
         "is_collapsed": std_info["is_collapsed"],
+        "non_converged_linear_svm_fits": non_converged,
     }
 
 
 def aggregate_across_seeds(seed_runs: dict) -> dict:
-    """Aggregates across model seeds AND stratified label-subset draws (per Section 2.1, p. 4)."""
+    """Aggregates across model seeds AND stratified label-subset draws using sample std (ddof=1)."""
     fractions = ["0.01", "0.1", "0.5", "1.0"]
     agg_fracs = {}
     for f_key in fractions:
         all_knn, all_lin, all_rbf = [], [], []
-        per_seed_lin = {}
-        per_seed_knn = {}
-        per_seed_rbf = {}
+        per_seed_lin, per_seed_knn, per_seed_rbf = {}, {}, {}
         for sd, r in seed_runs.items():
             f_data = r["fractions"][f_key]
             all_knn.extend(f_data["knn_draws"])
@@ -114,11 +125,11 @@ def aggregate_across_seeds(seed_runs: dict) -> dict:
 
         agg_fracs[f_key] = {
             "knn_mean": round(float(np.mean(all_knn)), 2),
-            "knn_std": round(float(np.std(all_knn)), 2),
+            "knn_std": round(sample_std(all_knn), 2),
             "lin_mean": round(float(np.mean(all_lin)), 2),
-            "lin_std": round(float(np.std(all_lin)), 2),
+            "lin_std": round(sample_std(all_lin), 2),
             "rbf_mean": round(float(np.mean(all_rbf)), 2),
-            "rbf_std": round(float(np.std(all_rbf)), 2),
+            "rbf_std": round(sample_std(all_rbf), 2),
             "per_seed_lin": per_seed_lin,
             "per_seed_knn": per_seed_knn,
             "per_seed_rbf": per_seed_rbf,
@@ -127,19 +138,22 @@ def aggregate_across_seeds(seed_runs: dict) -> dict:
     nmis = [r["kmeans_nmi"] for r in seed_runs.values()]
     aris = [r["kmeans_ari"] for r in seed_runs.values()]
     stds = [r["embed_std"] for r in seed_runs.values()]
+    non_conv = sum(r.get("non_converged_linear_svm_fits", 0) for r in seed_runs.values())
 
     return {
         "fractions": agg_fracs,
         "nmi_mean": round(float(np.mean(nmis)), 4),
-        "nmi_std": round(float(np.std(nmis)), 4),
+        "nmi_std": round(sample_std(nmis), 4),
         "ari_mean": round(float(np.mean(aris)), 4),
-        "ari_std": round(float(np.std(aris)), 4),
+        "ari_std": round(sample_std(aris), 4),
         "embed_std_mean": round(float(np.mean(stds)), 5),
         "per_seed_nmi": {str(sd): r["kmeans_nmi"] for sd, r in seed_runs.items()},
+        "non_converged_linear_svm_fits": int(non_conv),
     }
 
 
 def make_plots(summary: dict, fig_dir: str = "./report/figs"):
+    """Generates all 4 report figures dynamically from summary & training logs (no hard-coded metrics)."""
     os.makedirs(fig_dir, exist_ok=True)
     plt.rcParams.update({
         "font.size": 10.5,
@@ -152,48 +166,49 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
         "grid.alpha": 0.3,
     })
 
-    fracs = [0.01, 0.10, 0.50, 1.00]
     frac_pct = [1, 10, 50, 100]
     f_keys = ["0.01", "0.1", "0.5", "1.0"]
-
     colors = {"A": "#7f8c8d", "B": "#d95f02", "C": "#1b9e77", "D": "#386cb0"}
 
+    p_small_m = summary["profiles"]["S_small"]["params"]["total_millions"]
+    p_large_m = summary["profiles"]["S_large"]["params"]["total_millions"]
+    p_teach_m = summary["profiles"]["Teacher_DINO_ViTS16"]["params"]["total_millions"]
+    hw_label = summary.get("hardware", "GPU")
+
     # ---------------------------------------------------------
-    # Figure 1: Label-Efficiency Curves (S_small & S_large side by side)
+    # Figure 1: Label-Efficiency Curves (S_small & S_large)
     # ---------------------------------------------------------
     fig, axes = plt.subplots(1, 2, figsize=(12.2, 4.8), sharey=True)
-    for ax, (variant, title_lbl) in zip(axes, [
-        ("small", r"Estudante Pequeno ($S_{\mathrm{small}}$, 1,09M parâm.)"),
-        ("large", r"Estudante Grande ($S_{\mathrm{large}}$, 4,37M parâm.)"),
+    for ax, (variant, p_val, title_prefix) in zip(axes, [
+        ("small", p_small_m, r"Estudante Pequeno ($S_{\mathrm{small}}$"),
+        ("large", p_large_m, r"Estudante Grande ($S_{\mathrm{large}}$"),
     ]):
-        # Row D (Teacher)
         d_means = [summary["D"]["fractions"][k]["lin_mean"] for k in f_keys]
         d_stds = [summary["D"]["fractions"][k]["lin_std"] for k in f_keys]
-        ax.plot(frac_pct, d_means, "--s", color=colors["D"], lw=2.0, label="Linha D: Professor DINO ViT-S/16 (21,7M)")
+        ax.plot(
+            frac_pct, d_means, "--s", color=colors["D"], lw=2.0,
+            label=f"Linha D: Professor DINO ViT-S/16 ({fmt_pt(p_teach_m, 1)}M)",
+        )
         ax.fill_between(frac_pct, np.array(d_means) - np.array(d_stds), np.array(d_means) + np.array(d_stds), color=colors["D"], alpha=0.12)
 
-        # Row C (Distilled)
         c_data = summary["main100"][variant]["C"]
         c_means = [c_data["fractions"][k]["lin_mean"] for k in f_keys]
         c_stds = [c_data["fractions"][k]["lin_std"] for k in f_keys]
         ax.plot(frac_pct, c_means, "-o", color=colors["C"], lw=2.3, label="Linha C: Estudante Destilado (Cosseno)")
         ax.fill_between(frac_pct, np.array(c_means) - np.array(c_stds), np.array(c_means) + np.array(c_stds), color=colors["C"], alpha=0.18)
 
-        # Row B (Direct VICReg)
         b_data = summary["main100"][variant]["B"]
         b_means = [b_data["fractions"][k]["lin_mean"] for k in f_keys]
         b_stds = [b_data["fractions"][k]["lin_std"] for k in f_keys]
         ax.plot(frac_pct, b_means, "-^", color=colors["B"], lw=2.3, label="Linha B: Estudante Direto (VICReg)")
         ax.fill_between(frac_pct, np.array(b_means) - np.array(b_stds), np.array(b_means) + np.array(b_stds), color=colors["B"], alpha=0.18)
 
-        # Row A (Random)
         a_data = summary["A"][variant]
         a_means = [a_data["fractions"][k]["lin_mean"] for k in f_keys]
         a_stds = [a_data["fractions"][k]["lin_std"] for k in f_keys]
         ax.plot(frac_pct, a_means, ":d", color=colors["A"], lw=1.9, label="Linha A: Inicialização Aleatória")
         ax.fill_between(frac_pct, np.array(a_means) - np.array(a_stds), np.array(a_means) + np.array(a_stds), color=colors["A"], alpha=0.15)
 
-        # Show individual seed runs for S_large per Section 2.1 (p. 4)
         if variant == "large":
             for sd in c_data["fractions"]["1.0"]["per_seed_lin"].keys():
                 ax.scatter(frac_pct, [c_data["fractions"][k]["per_seed_lin"][sd] for k in f_keys], color=colors["C"], marker="x", s=35, alpha=0.75)
@@ -203,7 +218,7 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
         ax.set_xticks(frac_pct)
         ax.set_xticklabels(["1%", "10%", "50%", "100%"])
         ax.set_xlabel("Fração de Rótulos de Treino (escala log)")
-        ax.set_title(title_lbl)
+        ax.set_title(f"{title_prefix}, {fmt_pt(p_val, 2)}M parâm.)")
 
     axes[0].set_ylabel("Acurácia na SVM Linear (%)")
     axes[0].legend(loc="lower right", frameon=True)
@@ -215,13 +230,11 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
     # ---------------------------------------------------------
     # Figure 2: Gap (C - B) vs Student Parameters & Ablation Interaction
     # ---------------------------------------------------------
-    params_m = [
-        summary["profiles"]["S_small"]["params"]["total_millions"],
-        summary["profiles"]["S_large"]["params"]["total_millions"],
-    ]
-    fig, axes = plt.subplots(1, 2, figsize=(12.0, 4.6), sharey=True)
+    params_m = [p_small_m, p_large_m]
+    n_tr_100 = summary["splits"]["train"]
+    n_tr_50 = summary["splits"]["ablation_50pct"]
 
-    # Left panel: Gap (C - B) across label fractions at 100% unlabeled data
+    fig, axes = plt.subplots(1, 2, figsize=(12.0, 4.6), sharey=True)
     frac_colors = {"0.01": "#e41a1c", "0.1": "#ff7f00", "0.5": "#377eb8", "1.0": "#4daf4a"}
     frac_names = {"0.01": "1% rótulos", "0.1": "10% rótulos", "0.5": "50% rótulos", "1.0": "100% rótulos"}
     for fk in f_keys:
@@ -236,14 +249,15 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
         axes[0].errorbar(params_m, gaps, yerr=errs, marker="o", lw=2.0, capsize=4, color=frac_colors[fk], label=frac_names[fk])
     axes[0].axhline(0.0, color="black", ls="--", lw=1.1, alpha=0.7)
     axes[0].set_xticks(params_m)
-    axes[0].set_xticklabels([f"$S_{{\\mathrm{{small}}}}$\n({params_m[0]:.2f}M)", f"$S_{{\\mathrm{{large}}}}$\n({params_m[1]:.2f}M)"])
+    axes[0].set_xticklabels([f"$S_{{\\mathrm{{small}}}}$\n({fmt_pt(params_m[0], 2)}M)", f"$S_{{\\mathrm{{large}}}}$\n({fmt_pt(params_m[1], 2)}M)"])
     axes[0].set_xlabel("Tamanho do Estudante (Parâmetros)")
     axes[0].set_ylabel("Ganho da Destilação $(C - B)$ em p.p. (SVM Linear)")
     axes[0].set_title("Ganho $(C - B)$ vs. Capacidade (100% Dados Não Rotulados)")
     axes[0].legend(loc="best", frameon=True)
 
-    # Right panel: Ablation interaction (50% vs 100% unlabeled data) at 10% and 100% labels
-    for dtag, ls_style, dlabel in [("data50", "--", "50% Não Rotulados (10,8k)"), ("main100", "-", "100% Não Rotulados (21,6k)")]:
+    lbl_50 = f"50% Não Rotulados ({fmt_pt(n_tr_50 / 1000.0, 1)}k)"
+    lbl_100 = f"100% Não Rotulados ({fmt_pt(n_tr_100 / 1000.0, 1)}k)"
+    for dtag, ls_style, dlabel in [("data50", "--", lbl_50), ("main100", "-", lbl_100)]:
         for fk, mkr, col in [("0.1", "s", "#7570b3"), ("1.0", "o", "#1b9e77")]:
             src = summary["ablation50"] if dtag == "data50" else summary["main100"]
             gaps, errs = [], []
@@ -256,11 +270,11 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
                 errs.append(float(np.sqrt(cs ** 2 + bs ** 2)))
             axes[1].errorbar(
                 params_m, gaps, yerr=errs, linestyle=ls_style, marker=mkr, lw=2.0, capsize=4, color=col,
-                label=f"{dlabel} — {frac_names[fk]}"
+                label=f"{dlabel} ({frac_names[fk]})"
             )
     axes[1].axhline(0.0, color="black", ls="--", lw=1.1, alpha=0.7)
     axes[1].set_xticks(params_m)
-    axes[1].set_xticklabels([f"$S_{{\\mathrm{{small}}}}$\n({params_m[0]:.2f}M)", f"$S_{{\\mathrm{{large}}}}$\n({params_m[1]:.2f}M)"])
+    axes[1].set_xticklabels([f"$S_{{\\mathrm{{small}}}}$\n({fmt_pt(params_m[0], 2)}M)", f"$S_{{\\mathrm{{large}}}}$\n({fmt_pt(params_m[1], 2)}M)"])
     axes[1].set_xlabel("Tamanho do Estudante (Parâmetros)")
     axes[1].set_title("Ablação: Volume Não Rotulado × Tamanho do Estudante")
     axes[1].legend(loc="best", frameon=True, fontsize=8.2)
@@ -280,7 +294,7 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
     _, _, te_D, _ = load_cached_npz("rowD_teacher")
 
     rng = np.random.RandomState(42)
-    vis_idx = rng.choice(len(y_te), size=2000, replace=False)
+    vis_idx = rng.choice(len(y_te), size=min(2000, len(y_te)), replace=False)
     vis_y = y_te[vis_idx]
 
     panels = [
@@ -294,8 +308,8 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
     cmap = plt.get_cmap("tab10")
     for ax, (ptitle, emb, nmi_val, lin_val) in zip(axes, panels):
         proj = compute_2d_tsne(emb, indices=vis_idx, random_state=42)
-        sc = ax.scatter(proj[:, 0], proj[:, 1], c=vis_y, cmap=cmap, s=9, alpha=0.78, vmin=0, vmax=9)
-        ax.set_title(f"{ptitle}\nSVM Lin: {lin_val:.1f}% | NMI: {nmi_val:.3f}", fontsize=10.0)
+        ax.scatter(proj[:, 0], proj[:, 1], c=vis_y, cmap=cmap, s=9, alpha=0.78, vmin=0, vmax=9)
+        ax.set_title(f"{ptitle}\nSVM Lin: {fmt_pt(lin_val, 1)}% | NMI: {fmt_pt(nmi_val, 3)}", fontsize=10.0)
         ax.set_xticks([])
         ax.set_yticks([])
 
@@ -307,24 +321,28 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
     plt.close(fig)
 
     # ---------------------------------------------------------
-    # Figure 4: Training Curves & Compute Cost (GPU-Minutes vs Accuracy)
+    # Figure 4: Seed-Averaged Training Loss & Dynamic Compute Cost Plot
     # ---------------------------------------------------------
     fig, axes = plt.subplots(1, 2, figsize=(11.8, 4.3))
+    seeds_map = {"small": [42, 43, 44], "large": [42, 43]}
     for row_id, col, lbl_pref in [("B", colors["B"], "Linha B (VICReg)"), ("C", colors["C"], "Linha C (Destilação)")]:
         for var, ls in [("small", "-"), ("large", "--")]:
-            with open(f"./outputs/logs/row{row_id}_data100_{var}_seed42.json") as f:
-                lg = json.load(f)
-            eps = [h["epoch"] for h in lg["history"]]
-            lss = [h["loss"] for h in lg["history"]]
-            # Normalize loss to [0, 1] relative to epoch 1 so VICReg (~20) and Cosine (~0.4) share clean axis
-            lss_norm = np.array(lss) / (lss[0] + 1e-12)
-            axes[0].plot(eps, lss_norm, linestyle=ls, color=col, lw=2.0, label=f"{lbl_pref} — $S_{{\\mathrm{{{var}}}}}$")
+            seed_curves = []
+            eps = None
+            for sd in seeds_map[var]:
+                with open(f"./outputs/logs/row{row_id}_data100_{var}_seed{sd}.json") as f:
+                    lg = json.load(f)
+                eps = [h["epoch"] for h in lg["history"]]
+                lss = np.array([h["loss"] for h in lg["history"]], dtype=np.float64)
+                seed_curves.append(lss / (lss[0] + 1e-12))
+            mean_curve = np.mean(seed_curves, axis=0)
+            axes[0].plot(eps, mean_curve, linestyle=ls, color=col, lw=2.0, label=f"{lbl_pref} ($S_{{\\mathrm{{{var}}}}}$)")
     axes[0].set_xlabel("Época de Treinamento")
-    axes[0].set_ylabel("Perda Relativa ($\\mathcal{L}_t / \\mathcal{L}_1$)")
+    axes[0].set_ylabel("Perda Relativa Média ($\\mathcal{L}_t / \\mathcal{L}_1$)")
     axes[0].set_title("Convergência do Treinamento (100% Não Rotulados)")
     axes[0].legend(loc="upper right", frameon=True, fontsize=8.5)
 
-    # Right panel: Accuracy vs Local Training Time (minutes per run)
+    d_ceil = summary["D"]["fractions"]["1.0"]["lin_mean"]
     pts = [
         ("A ($S_{\\mathrm{small}}$)", 0.0, summary["A"]["small"]["fractions"]["1.0"]["lin_mean"], colors["A"], "d", (7, -3)),
         ("A ($S_{\\mathrm{large}}$)", 0.0, summary["A"]["large"]["fractions"]["1.0"]["lin_mean"], colors["A"], "D", (7, -3)),
@@ -333,13 +351,20 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
         ("C ($S_{\\mathrm{small}}$)", summary["timing"]["main100"]["small"]["C_min"], summary["main100"]["small"]["C"]["fractions"]["1.0"]["lin_mean"], colors["C"], "o", (-24, -16)),
         ("C ($S_{\\mathrm{large}}$)", summary["timing"]["main100"]["large"]["C_min"], summary["main100"]["large"]["C"]["fractions"]["1.0"]["lin_mean"], colors["C"], "s", (-58, -16)),
     ]
+    t_vals = [p[1] for p in pts]
+    acc_vals = [p[2] for p in pts] + [d_ceil]
     for name, t_min, acc_v, col, mk, offset in pts:
         axes[1].scatter([t_min], [acc_v], color=col, marker=mk, s=90, zorder=4)
         axes[1].annotate(name, (t_min, acc_v), textcoords="offset points", xytext=offset, fontsize=8.8)
-    axes[1].axhline(summary["D"]["fractions"]["1.0"]["lin_mean"], color=colors["D"], ls="--", lw=1.6, label="Teto Linha D (Professor ViT-S/16: 96,8%)")
-    axes[1].set_xlim(-3, 53)
-    axes[1].set_ylim(62, 99.2)
-    axes[1].set_xlabel("Tempo Local de Treino por Execução no Apple M3 Pro (min)")
+    axes[1].axhline(
+        d_ceil, color=colors["D"], ls="--", lw=1.6,
+        label=f"Teto Linha D (Professor ViT-S/16: {fmt_pt(d_ceil, 1)}%)"
+    )
+    t_span = max(t_vals) - min(t_vals) if max(t_vals) > 0 else 10.0
+    acc_span = max(acc_vals) - min(acc_vals) if max(acc_vals) > min(acc_vals) else 10.0
+    axes[1].set_xlim(min(t_vals) - 0.08 * t_span, max(t_vals) + 0.14 * t_span)
+    axes[1].set_ylim(min(acc_vals) - 0.08 * acc_span, max(acc_vals) + 0.08 * acc_span)
+    axes[1].set_xlabel(f"Tempo Local de Treino por Execução em {hw_label} (min)")
     axes[1].set_ylabel("Acurácia SVM Linear a 100% Rótulos (%)")
     axes[1].set_title("Custo Computacional Local vs. Qualidade da Representação")
     axes[1].legend(loc="lower right", frameon=True)
@@ -351,35 +376,56 @@ def make_plots(summary: dict, fig_dir: str = "./report/figs"):
 
 
 def main():
+    parser = argparse.ArgumentParser(description="MO433 Phase 4 Probing & Figures Runner")
+    parser.add_argument("--force", action="store_true", help="Force re-running 5-fold SVM hyperparameter CV")
+    parser.add_argument("--n_jobs", type=int, default=6, help="Parallel workers across encoder checkpoints")
+    args = parser.parse_args()
+
     os.makedirs("./outputs/results", exist_ok=True)
     subsets = load_label_subsets("./data/label_subsets.pkl")
 
     with open("./outputs/logs/week1_2_summary.json", "r") as f:
         w12 = json.load(f)
 
-    # 1. Tune SVM Hyperparameters ONCE on Row B (S_small, seed=42, 100% labels)
+    hw_label = w12.get("hardware") or get_hardware_label(get_device())
+
     print("[Step 1/4] Selecting & freezing SVM hyperparameters via 5-fold CV on Row B (S_small, seed=42)...", flush=True)
     b_tr_f, b_tr_y, _, _ = load_cached_npz("rowB_data100_small_seed42")
-    svm_hparams = tune_svm_hyperparameters(b_tr_f, b_tr_y, save_path="./outputs/results/frozen_svm_hparams.json")
+    svm_hparams = tune_svm_hyperparameters(
+        b_tr_f, b_tr_y,
+        save_path="./outputs/results/frozen_svm_hparams.json",
+        source_tag="rowB_data100_small_seed42",
+        force=args.force,
+    )
     print(f"  • Frozen SVM hyperparameters: {svm_hparams}", flush=True)
 
-    # 2. Probe Row D (Teacher)
-    print("\n[Step 2/4] Probing Row D (Teacher) and Row A (Random Baselines)...", flush=True)
-    d_tr_f, d_tr_y, d_te_f, d_te_y = load_cached_npz("rowD_teacher")
-    d_single = probe_single_encoder(d_tr_f, d_tr_y, d_te_f, d_te_y, subsets, svm_hparams)
-    d_agg = aggregate_across_seeds({42: d_single})
+    # Collect all 26 encoder tags to probe in parallel
+    all_tags = ["rowD_teacher"]
+    for variant, seeds in [("small", [42, 43, 44]), ("large", [42, 43])]:
+        for sd in seeds:
+            all_tags.append(f"rowA_{variant}_seed{sd}")
+    for dtag in ["data100", "data50"]:
+        for variant, seeds in [("small", [42, 43, 44]), ("large", [42, 43])]:
+            for row in ["B", "C"]:
+                for sd in seeds:
+                    all_tags.append(f"row{row}_{dtag}_{variant}_seed{sd}")
 
-    # Probe Row A across seeds
+    print(f"\n[Step 2/4] Probing all {len(all_tags)} cached encoders in parallel (n_jobs={args.n_jobs})...", flush=True)
+    probed_pairs = Parallel(n_jobs=args.n_jobs, prefer="processes")(
+        delayed(probe_single_tag)(t, subsets, svm_hparams) for t in all_tags
+    )
+    probed_map = dict(probed_pairs)
+
+    total_non_conv = sum(v["non_converged_linear_svm_fits"] for v in probed_map.values())
+    print(f"  • Completed all probes! Non-converged LinearSVC fits across entire study: {total_non_conv}", flush=True)
+
+    print("\n[Step 3/4] Aggregating metrics (sample std ddof=1) and exporting CSV/JSON tables...", flush=True)
+    d_agg = aggregate_across_seeds({42: probed_map["rowD_teacher"]})
+
     a_agg = {}
     for variant, seeds in [("small", [42, 43, 44]), ("large", [42, 43])]:
-        s_runs = {}
-        for sd in seeds:
-            tr_f, tr_y, te_f, te_y = load_cached_npz(f"rowA_{variant}_seed{sd}")
-            s_runs[sd] = probe_single_encoder(tr_f, tr_y, te_f, te_y, subsets, svm_hparams)
-        a_agg[variant] = aggregate_across_seeds(s_runs)
+        a_agg[variant] = aggregate_across_seeds({sd: probed_map[f"rowA_{variant}_seed{sd}"] for sd in seeds})
 
-    # 3. Probe Main Comparison (data100) and Mandatory Ablation (data50)
-    print("\n[Step 3/4] Probing all 20 trained student models (Main 100% + Ablation 50%)...", flush=True)
     exp_agg = {"main100": {}, "ablation50": {}}
     timing = {"main100": {}, "ablation50": {}}
 
@@ -389,13 +435,10 @@ def main():
             timing[exp_key][variant] = {}
             for row in ["B", "C"]:
                 s_runs = {}
-                mins = []
-                t_mins = []
+                mins, t_mins = [], []
                 for sd in seeds:
                     tag = f"row{row}_{dtag}_{variant}_seed{sd}"
-                    print(f"  • Probing {tag}...", flush=True)
-                    tr_f, tr_y, te_f, te_y = load_cached_npz(tag)
-                    s_runs[sd] = probe_single_encoder(tr_f, tr_y, te_f, te_y, subsets, svm_hparams)
+                    s_runs[sd] = probed_map[tag]
                     with open(f"./outputs/logs/{tag}.json", "r") as lf:
                         lg = json.load(lf)
                     mins.append(lg["total_seconds"] / 60.0)
@@ -407,6 +450,12 @@ def main():
                     timing[exp_key][variant]["C_teacher_min"] = round(float(np.mean(t_mins)), 2)
 
     full_summary = {
+        "hardware": hw_label,
+        "std_ddof": 1,
+        "knn_rule": "min(20, min_class_count_in_subset)",
+        "rbf_subsample_threshold": 10000,
+        "total_non_converged_linear_svm_fits": int(total_non_conv),
+        "splits": w12["splits"],
         "svm_frozen_hparams": svm_hparams,
         "profiles": w12["architecture_profiles"],
         "throughput_week2": w12["throughput_week2"],
@@ -420,12 +469,12 @@ def main():
     with open("./outputs/results/full_summary.json", "w") as f:
         json.dump(full_summary, f, indent=2)
 
-    # Export flat CSV table per Section 3.8
+    # Export main comparison CSV table (with FeatDim column)
     csv_path = "./outputs/results/main_results_table.csv"
     with open(csv_path, "w", newline="") as cf:
         writer = csv.writer(cf)
         writer.writerow([
-            "Row", "StudentSize", "Params_M", "FLOPs_M", "Latency_B64_ms",
+            "Row", "StudentSize", "FeatDim", "Params_M", "FLOPs_M", "Latency_B64_ms",
             "LabelFraction", "kNN_Mean", "kNN_Std", "LinearSVM_Mean", "LinearSVM_Std",
             "RBFSVM_Mean", "RBFSVM_Std", "kMeans_NMI", "kMeans_ARI"
         ])
@@ -442,14 +491,37 @@ def main():
             for fk in ["0.01", "0.1", "0.5", "1.0"]:
                 fd = agg["fractions"][fk]
                 writer.writerow([
-                    rname, var, pf["params"]["total_millions"], pf["flops"]["mflops_per_image"],
+                    rname, var, pf["feat_dim"], pf["params"]["total_millions"], pf["flops"]["mflops_per_image"],
                     pf["latency_b64"]["batch_ms"], fk,
                     fd["knn_mean"], fd["knn_std"], fd["lin_mean"], fd["lin_std"],
                     fd["rbf_mean"], fd["rbf_std"], agg["nmi_mean"], agg["ari_mean"],
                 ])
 
-    # 4. Generate Publication Plots
-    print("\n[Step 4/4] Generating publication figures in ./report/figs/...", flush=True)
+    # Export ablation CSV table (50% vs 100% unlabeled data)
+    abl_csv_path = "./outputs/results/ablation_results_table.csv"
+    with open(abl_csv_path, "w", newline="") as cf:
+        writer = csv.writer(cf)
+        writer.writerow([
+            "UnlabeledFraction", "StudentSize", "FeatDim", "LabelFraction",
+            "RowB_LinearSVM_Mean", "RowB_LinearSVM_Std",
+            "RowC_LinearSVM_Mean", "RowC_LinearSVM_Std",
+            "Gap_C_minus_B_pp"
+        ])
+        for u_frac, exp_k in [("0.50", "ablation50"), ("1.00", "main100")]:
+            for variant, p_key in [("small", "S_small"), ("large", "S_large")]:
+                pf = w12["architecture_profiles"][p_key]
+                for fk in ["0.01", "0.1", "0.5", "1.0"]:
+                    b_fd = exp_agg[exp_k][variant]["B"]["fractions"][fk]
+                    c_fd = exp_agg[exp_k][variant]["C"]["fractions"][fk]
+                    gap = round(c_fd["lin_mean"] - b_fd["lin_mean"], 2)
+                    writer.writerow([
+                        u_frac, variant, pf["feat_dim"], fk,
+                        b_fd["lin_mean"], b_fd["lin_std"],
+                        c_fd["lin_mean"], c_fd["lin_std"],
+                        gap,
+                    ])
+
+    print("\n[Step 4/4] Generating data-driven publication figures in ./report/figs/...", flush=True)
     make_plots(full_summary, fig_dir="./report/figs")
     print("All probing tables and figures successfully generated!", flush=True)
 
