@@ -4,7 +4,7 @@
 \usepackage[T1]{fontenc}
 \usepackage[brazilian]{babel}
 \usepackage{mathptmx}
-\usepackage[top=1.95cm,bottom=1.95cm,left=1.65cm,right=1.65cm,columnsep=0.65cm]{geometry}
+\usepackage[top=1.90cm,bottom=1.90cm,left=1.65cm,right=1.65cm,columnsep=0.65cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -38,7 +38,7 @@
 
 \section{Introdução}
 
-Métodos não supervisionados para visão computacional dividem-se em duas linhas principais. Modelos reconstrutivos comprimem a imagem e reconstroem pixels ou \textit{patches} ocultos, caso dos autoencoders e dos \textit{Masked Autoencoders} (MAE)~\cite{he2022mae}. Modelos preditivos em espaço conjunto (\textit{joint-embedding}), como SimCLR~\cite{chen2020simclr}, BYOL~\cite{grill2020byol}, DINO~\cite{caron2021dino}, VICReg~\cite{bardes2022vicreg} e I-JEPA~\cite{assran2023ijepa}, alinham representações de vistas aumentadas direto no espaço latente. Nos dois casos, os melhores codificadores públicos costumam ser \textit{Vision Transformers} (ViTs) pesados demais para uso direto onde memória e latência são limitadas.
+Os métodos não supervisionados para imagens vistos na disciplina seguem duas linhas. Os reconstrutivos, como os autoencoders vistos em aula e os \textit{Masked Autoencoders} (MAE)~\cite{he2022mae}, aprendem a reconstruir a imagem ou partes ocultas dela. Os de espaço conjunto (\textit{joint-embedding}), como SimCLR~\cite{chen2020simclr}, BYOL~\cite{grill2020byol} e DINO~\cite{caron2021dino}, também vistos em aula, além de VICReg~\cite{bardes2022vicreg} e I-JEPA~\cite{assran2023ijepa}, aprendem a gerar representações parecidas para duas versões aumentadas da mesma imagem. Os melhores modelos públicos desse tipo costumam ser \textit{Vision Transformers} (ViTs), grandes e lentos demais para equipamentos com pouca memória.
 
 Quando o alvo final é uma rede convolucional (\textit{ConvNet}) pequena e há apenas imagens sem rótulos disponíveis, pode-se treiná-la do zero com um método auto-supervisionado (\textbf{Linha B}) ou destilar para ela os vetores de um ViT auto-supervisionado congelado (\textbf{Linha C}). A hipótese investigada neste trabalho é que a vantagem de C sobre B não é fixa: C deve levar vantagem em estudantes pequenos ou orçamentos curtos graças ao sinal denso do professor por imagem, mas essa diferença tende a cair à medida que o estudante ganha parâmetros e recebe mais dados não rotulados. O código, os arquivos de divisão e os três scripts que regeneram tabelas e figuras do zero (\texttt{run\_data\_and\_baselines.py}, \texttt{run\_experiments.py} e \texttt{run\_probing\_and\_plots.py}) estão documentados no \texttt{README.md} da pasta \texttt{Project/} no repositório do projeto.\footnote{\scriptsize\href{https://github.com/angelica-oliv/unsupervised-learning}{\texttt{github.com/angelica-oliv/unsupervised-learning}}}
 
