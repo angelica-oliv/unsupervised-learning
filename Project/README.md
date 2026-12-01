@@ -23,9 +23,11 @@ Este diretório implementa de ponta a ponta o protocolo experimental controlado 
 - **Stem adaptado à resolução $64 \times 64$:** Convolução $3 \times 3$ com `stride=1` sem *max-pooling* inicial, preservando detalhes espaciais finos de sensoriamento remoto.
 - **Backbone Residual:** 17 camadas convolucionais $3 \times 3$ (campo receptivo teórico exato de $109 \times 109$ pixels antes do *pooling* global) distribuídas no stem e em 4 estágios progressivos ($64 \to 64 \to 32 \to 16 \to 8$), `BatchNorm2d`, ativação `GELU` e *Global Average Pooling* (sem cabeçalho de classificação).
 - **Regra Única de Escala (Largura $2\times$):**
-  - **$S_{\text{small}}$ (`base_channels=20`, `fp32`):** `1,093M` parâmetros | `437,0M` FLOPs/img | `17,48 ms` (`batch=64`) | `feat_dim=160`
-  - **$S_{\text{large}}$ (`base_channels=40`, `fp32`):** `4,365M` parâmetros | `1.739,0M` FLOPs/img | `44,40 ms` (`batch=64`) | `feat_dim=320`
-  - **Professor DINO ViT-S/16 (`224x224`, `fp16`):** `21,666M` parâmetros | `8.481,7M` FLOPs/img | `186,67 ms` (`batch=64`) | `feat_dim=384`
+  - **$S_{\text{small}}$ (`base_channels=20`, `fp32`):** `1,093M` parâmetros | `437,0M` FLOPs/img | `16,30 ms` (`batch=64`) | `feat_dim=160`
+  - **$S_{\text{large}}$ (`base_channels=40`, `fp32`):** `4,365M` parâmetros | `1.739,0M` FLOPs/img | `42,19 ms` (`batch=64`) | `feat_dim=320`
+  - **Professor DINO ViT-S/16 (`224x224`, `fp16`):** `21,666M` parâmetros | `8.481,7M` FLOPs/img* | `182,24 ms` (`batch=64`) | `feat_dim=384`
+
+*\*Contagem de FLOPs obtida via `FlopCounterMode` no backend `mps` (em CPU pura, a decomposição interna da atenção reporta `9.197,0M` para o ViT, mantendo exatamente `437,0M` e `1.739,0M` nas ConvNets estudantes).*
 
 ---
 
@@ -60,17 +62,19 @@ Project/
 
 ## 3. Instalação e Configuração do Ambiente (Passo a Passo do Zero)
 
-Primeiro, clone o repositório e entre na pasta `Project/`:
+Primeiro, clone o repositório (`--depth 1` evita baixar o histórico pesado dos notebooks das aulas anteriores) e entre na pasta `Project/`:
 
 ```bash
-git clone https://github.com/angelica-oliv/unsupervised-learning.git
+git clone --depth 1 https://github.com/angelica-oliv/unsupervised-learning.git
 cd unsupervised-learning/Project
 ```
+
+*(Versões exatas utilizadas na execução de referência no Apple M3 Pro: `Python 3.12.14`, `torch 2.13.0`, `torchvision 0.28.0`, `timm 1.0.30`, `lightly 1.5.26`, `scikit-learn 1.9.0`, `numpy 2.5.3` e `threadpoolctl 3.6.0`.)*
 
 Escolha **uma** das três opções abaixo conforme seu gerenciador de pacotes:
 
 ### Opção A — Criar o ambiente do zero com Conda (Recomendado)
-Cria o ambiente `mo433` com Python 3.12, PyTorch, `lightly`, `timm`, `scikit-learn`, `umap-learn`, `matplotlib` e o compilador LaTeX `tectonic`:
+Cria o ambiente `mo433` com Python 3.12, PyTorch, `lightly`, `timm`, `scikit-learn`, `threadpoolctl`, `umap-learn`, `matplotlib` e o compilador LaTeX `tectonic`:
 
 ```bash
 conda env create -f environment.yml
@@ -85,6 +89,8 @@ Requer Python $\ge 3.10$ (validado em Python `3.12`):
 python3 -m venv .venv
 source .venv/bin/activate        # No Windows: .venv\Scripts\activate
 pip install --upgrade pip
+# (Opcional em Linux somente-CPU: instale antes a wheel leve sem bibliotecas CUDA de ~19 GB:
+#  pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu)
 pip install -r requirements.txt
 ```
 
@@ -93,7 +99,7 @@ O ambiente base fornecido nas aulas (`../python_environment/`) já inclui PyTorc
 
 ```bash
 conda activate mo433
-pip install "lightly>=1.5.0" "timm>=1.0.0" "umap-learn>=0.5.5"
+pip install "lightly>=1.5.0" "timm>=1.0.0" "umap-learn>=0.5.5" "threadpoolctl>=3.1.0"
 ```
 
 ### Verificação Rápida da Instalação
@@ -110,13 +116,13 @@ python -c "import torch, timm, lightly, sklearn; print('PyTorch:', torch.__versi
 Com o ambiente ativado dentro da pasta `Project/`, execute os três scripts na ordem abaixo:
 
 ```bash
-# Etapa 1 (~2–3 min):
+# Etapa 1 (~2–3 min em GPU/MPS; ~45 min em CPU pura):
 # Baixa automaticamente o EuroSAT (~90 MB), gera/verifica eurosat_splits.pkl, label_subsets.pkl
 # e unlabeled_50pct.pkl, valida o Professor congelado (Linha D), extrai o Baseline Aleatório
 # (Linha A) em todas as sementes e mede o Throughput (img/s):
 python run_week1_and_2.py
 
-# Etapa 2 (~8,5 h em Apple M3 Pro; menor em GPUs desktop RTX):
+# Etapa 2 (~8,5 h em Apple M3 Pro; menor em GPUs desktop RTX; impraticável em CPU pura, ~100x mais lenta):
 # Executa os 20 treinamentos não supervisionados (10 da ablação a 50% + 10 da comparação
 # principal a 100%) para Linha B (VICReg) e Linha C (Destilação) em S_small (3 seeds)
 # e S_large (2 seeds), salvando checkpoints e checando colapso a cada modelo finalizado:
@@ -124,22 +130,23 @@ python run_experiments.py --epochs 20 --batch_size 128 --mode all
 # (Dica apenas para macOS: prefixe com `caffeinate -i python run_experiments.py ...`
 #  para impedir que o sistema suspenda a GPU quando a tela apagar.)
 
-# Etapa 3 (~2–5 min em paralelo):
+# Etapa 3 (~2–5 min em paralelo no M3 Pro; ~15 min com --n_jobs 4 em CPU Linux):
 # Seleciona hiperparâmetros da SVM via 5-fold CV apenas na Linha B (S_small, seed=42, 100%),
 # congela-os, avalia todos os probes (k-NN, SVM Linear, SVM RBF em 1%, 10%, 50%, 100% x 3 draws)
 # + k-Means (NMI/ARI) e regenera todas as tabelas CSV/JSON (outputs/results/) e figuras (report/figs/):
 python run_probing_and_plots.py --n_jobs 6
 ```
 
-> **Notas de Reprodutibilidade e Cache:**
+> **Notas de Reprodutibilidade, Containers e Cache:**
+> - **Execução em Containers Docker:** Caso execute a Etapa 1 dentro de um container Docker, adicione `--shm-size=2g` ao `docker run` (o limite padrão de 64 MB em `/dev/shm` é insuficiente para os workers do benchmark de `DataLoader`).
 > - **Validação de Caches e Flag `--force`:** Na Etapa 2, cada checkpoint (`.pt`) é validado contra os metadados completos do respectivo log (`epochs`, `batch_size`, `lr`, `weight_decay`, `variant` e volume não rotulado), regenerando automaticamente as features do modelo caso ele seja retreinado; na Etapa 3, `frozen_svm_hparams.json` armazena o hash SHA-256 das features de origem (`rowB_data100_small_seed42`), reexecutando a validação cruzada automaticamente se o checkpoint mudar. Já os caches de features das Linhas A e D na Etapa 1 (`run_week1_and_2.py`) verificam apenas a existência dos arquivos `.npz`; passe `--force` em qualquer um dos três scripts para forçar reexecução integral ignorando caches em disco.
-> - **Determinismo Numérico (`mps` e BLAS):** Em GPUs NVIDIA (`cuda`), `torch.backends.cudnn.deterministic = True` é ativado automaticamente; em Apple Silicon (`mps`), alguns kernels Metal possuem reduções paralelas não determinísticas em ponto flutuante, podendo gerar variações mínimas entre treinos do zero dentro da faixa de desvio-padrão entre sementes. Nas sondas e no $k$-means (`evaluate_kmeans` e `probe_single_tag`), fixamos `threadpool_limits(limits=1)` por processo para eliminar desvios de arredondamento de ordem $\sim 10^{-3}$ no NMI causados por variações no número de threads BLAS/OpenMP.
-> - **Logs de Tempo de Treino:** Os 20 logs de treinamento versionados em `outputs/logs/row*_seed*.json` foram gravados durante a execução original de 8,5 h (sincronização `mps` pós-*forward* do professor, que contabilizava junto ao *forward* do professor a aumentação de GPU enfileirada imediatamente antes, sem alterar o tempo total por execução); o código atual em `src/train.py` sincroniza antes e depois do *forward* do professor tanto em `cuda` quanto em `mps`.
+> - **Determinismo Numérico (`mps` e BLAS):** Em GPUs NVIDIA (`cuda`), `torch.backends.cudnn.deterministic = True` é ativado automaticamente; em Apple Silicon (`mps`), alguns kernels Metal possuem reduções paralelas não determinísticas em ponto flutuante, podendo gerar variações mínimas entre treinos do zero dentro da faixa de desvio-padrão entre sementes. Nas sondas e no $k$-means (`evaluate_kmeans` e `probe_single_tag`), fixamos `threadpool_limits(limits=1)` por processo para eliminar desvios de arredondamento de ordem $\sim 10^{-3}$ no NMI causados por variações no número de threads BLAS/OpenMP (entre arquiteturas distintas, diferenças residuais de `liblinear`/BLAS na `LinearSVC` ficam em $\le 0,04$ p.p.).
+> - **Logs de Tempo de Treino:** Os 20 logs de treinamento versionados em `outputs/logs/row*_seed*.json` foram gravados durante a execução original de 8,5 h (com os campos fixos `lr: 0.001` e `weight_decay: 0.0001` preenchidos retroativamente nos JSONs para validação estrita de cache, e sob a sincronização `mps` pós-*forward* do professor, que contabilizava junto ao *forward* do professor a aumentação de GPU enfileirada imediatamente antes, sem alterar o tempo total por execução); o código atual em `src/train.py` grava ambos os campos diretamente e sincroniza antes e depois do *forward* do professor tanto em `cuda` quanto em `mps`.
 
 ### (Opcional) Recompilar o Relatório PDF a partir do LaTeX
 Se instalou via `environment.yml` (que inclui `tectonic`) ou possui TeX Live (`pdflatex` + `bibtex`):
 
 ```bash
 cd report
-tectonic main.tex && cp main.pdf relatorio_mo433.pdf
+tectonic main.tex && mv main.pdf relatorio_mo433.pdf
 ```
