@@ -53,7 +53,7 @@ Project/
     ├── checkpoints/            # Pesos salvos dos 20 backbones treinados (.pt — gerados na Etapa 2)
     ├── features/               # Embeddings determinísticos em cache (.npz — gerados nas Etapas 1 e 2)
     ├── logs/                   # Curvas de perda, tempos de GPU e diagnósticos de colapso (.json)
-    └── results/                # Hiperparâmetros congelados da SVM, tabela CSV principal e resumo completo (.json)
+    └── results/                # Hiperparâmetros congelados da SVM, main_results_table.csv, ablation_results_table.csv e full_summary.json
 ```
 
 ---
@@ -124,12 +124,16 @@ python run_experiments.py --epochs 20 --batch_size 128 --mode all
 # (Dica apenas para macOS: prefixe com `caffeinate -i python run_experiments.py ...`
 #  para impedir que o sistema suspenda a GPU quando a tela apagar.)
 
-# Etapa 3 (~10–15 min):
+# Etapa 3 (~2–5 min em paralelo):
 # Seleciona hiperparâmetros da SVM via 5-fold CV apenas na Linha B (S_small, seed=42, 100%),
 # congela-os, avalia todos os probes (k-NN, SVM Linear, SVM RBF em 1%, 10%, 50%, 100% x 3 draws)
 # + k-Means (NMI/ARI) e regenera todas as tabelas CSV/JSON (outputs/results/) e figuras (report/figs/):
-python run_probing_and_plots.py
+python run_probing_and_plots.py --n_jobs 6
 ```
+
+> **Notas de Reprodutibilidade e Cache:**
+> - Todos os três scripts validam os metadados de configuração antes de reutilizar caches em disco; para forçar reexecução integral ignorando caches existentes, adicione a flag `--force` (ex.: `python run_experiments.py --force`).
+> - Em GPUs NVIDIA (`cuda`), `torch.backends.cudnn.deterministic = True` é ativado automaticamente. Em Apple Silicon (`mps`), alguns kernels Metal possuem reduções paralelas não determinísticas em ponto flutuante, de modo que reexecuções do zero podem apresentar variações mínimas dentro da faixa de desvio-padrão entre sementes.
 
 ### (Opcional) Recompilar o Relatório PDF a partir do LaTeX
 Se instalou via `environment.yml` (que inclui `tectonic`) ou possui TeX Live (`pdflatex` + `bibtex`):
