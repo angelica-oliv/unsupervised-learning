@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""MO433 Project - Phase 1 & 2 Runner (Weeks 1–2 Deliverables):
+"""MO433 Project - Stage 1 (run_data_and_baselines.py): data, profiling, Rows A & D baselines and throughput:
 1. Downloads EuroSAT (27,000 64x64 RGB images) and creates deterministic splits & stratified subsets:
    - data/eurosat_splits.pkl (21,600 train / 5,400 held-out test)
    - data/label_subsets.pkl (1%, 10%, 50%, 100% x 3 draws)

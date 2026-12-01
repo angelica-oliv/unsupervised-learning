@@ -43,7 +43,7 @@ Project/
 │   ├── train.py                # Treinamento pareado Linha B (VICReg) e Linha C (Destilação por Cosseno)
 │   ├── probes.py               # Extração determinística, L2 + StandardScaler, CV congelada de SVM, k-NN, SVM Linear/RBF, k-Means e t-SNE/UMAP
 │   └── utils.py                # Sementes, contagem de parâmetros, FLOPs (FlopCounterMode) e latência sincronizada
-├── run_week1_and_2.py          # Etapa 1: Download EuroSAT, splits, Sanity Check do Professor (D), Baseline Aleatório (A) e Throughput
+├── run_data_and_baselines.py   # Etapa 1: Download EuroSAT, splits, Sanity Check do Professor (D), Baseline Aleatório (A) e Throughput
 ├── run_experiments.py          # Etapa 2: Orquestrador retomável dos 20 treinamentos (Ablação 50% + Comparação Principal 100%)
 ├── run_probing_and_plots.py    # Etapa 3: Avaliação completa de probes/diagnósticos, tabelas CSV/JSON e figuras vetoriais
 ├── report/                     # Código-fonte LaTeX editável + PDF compilado do relatório científico
@@ -120,7 +120,7 @@ Com o ambiente ativado dentro da pasta `Project/`, execute os três scripts na o
 # Baixa automaticamente o EuroSAT (~90 MB), gera/verifica eurosat_splits.pkl, label_subsets.pkl
 # e unlabeled_50pct.pkl, valida o Professor congelado (Linha D), extrai o Baseline Aleatório
 # (Linha A) em todas as sementes e mede o Throughput (img/s):
-python run_week1_and_2.py
+python run_data_and_baselines.py
 
 # Etapa 2 (~8,5 h em Apple M3 Pro; menor em GPUs desktop RTX; impraticável em CPU pura, ~100x mais lenta):
 # Executa os 20 treinamentos não supervisionados (10 da ablação a 50% + 10 da comparação
@@ -139,7 +139,7 @@ python run_probing_and_plots.py --n_jobs 6
 
 > **Notas de Reprodutibilidade, Containers e Cache:**
 > - **Execução em Containers Docker:** Caso execute a Etapa 1 dentro de um container Docker, adicione `--shm-size=2g` ao `docker run` (o limite padrão de 64 MB em `/dev/shm` é insuficiente para os workers do benchmark de `DataLoader`).
-> - **Validação de Caches e Flag `--force`:** Na Etapa 2, cada checkpoint (`.pt`) é validado contra os metadados completos do respectivo log (`epochs`, `batch_size`, `lr`, `weight_decay`, `variant` e volume não rotulado), regenerando automaticamente as features do modelo caso ele seja retreinado; na Etapa 3, `frozen_svm_hparams.json` armazena o hash SHA-256 das features de origem (`rowB_data100_small_seed42`), reexecutando a validação cruzada automaticamente se o checkpoint mudar. Já os caches de features das Linhas A e D na Etapa 1 (`run_week1_and_2.py`) verificam apenas a existência dos arquivos `.npz`; passe `--force` em qualquer um dos três scripts para forçar reexecução integral ignorando caches em disco.
+> - **Validação de Caches e Flag `--force`:** Na Etapa 2, cada checkpoint (`.pt`) é validado contra os metadados completos do respectivo log (`epochs`, `batch_size`, `lr`, `weight_decay`, `variant` e volume não rotulado), regenerando automaticamente as features do modelo caso ele seja retreinado; na Etapa 3, `frozen_svm_hparams.json` armazena o hash SHA-256 das features de origem (`rowB_data100_small_seed42`), reexecutando a validação cruzada automaticamente se o checkpoint mudar. Já os caches de features das Linhas A e D na Etapa 1 (`run_data_and_baselines.py`) verificam apenas a existência dos arquivos `.npz`; passe `--force` em qualquer um dos três scripts para forçar reexecução integral ignorando caches em disco.
 > - **Determinismo Numérico (`mps` e BLAS):** Em GPUs NVIDIA (`cuda`), `torch.backends.cudnn.deterministic = True` é ativado automaticamente; em Apple Silicon (`mps`), alguns kernels Metal possuem reduções paralelas não determinísticas em ponto flutuante, podendo gerar variações mínimas entre treinos do zero dentro da faixa de desvio-padrão entre sementes. Nas sondas e no $k$-means (`evaluate_kmeans` e `probe_single_tag`), fixamos `threadpool_limits(limits=1)` por processo para eliminar desvios de arredondamento de ordem $\sim 10^{-3}$ no NMI causados por variações no número de threads BLAS/OpenMP (entre arquiteturas distintas, diferenças residuais de `liblinear`/BLAS na `LinearSVC` ficam em $\le 0,04$ p.p.).
 > - **Logs de Tempo de Treino:** Os 20 logs de treinamento versionados em `outputs/logs/row*_seed*.json` foram gravados durante a execução original de 8,5 h (com os campos fixos `lr: 0.001` e `weight_decay: 0.0001` preenchidos retroativamente nos JSONs para validação estrita de cache, e sob a sincronização `mps` pós-*forward* do professor, que contabilizava junto ao *forward* do professor a aumentação de GPU enfileirada imediatamente antes, sem alterar o tempo total por execução); o código atual em `src/train.py` grava ambos os campos diretamente e sincroniza antes e depois do *forward* do professor tanto em `cuda` quanto em `mps`.
 
