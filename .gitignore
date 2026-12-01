@@ -52,5 +52,6 @@ ImageGenerationByStableDiffusion - Class 9/training_data/
 ImageGenerationByStableDiffusion - Class 9/vae_model/
 ImageGenerationByStableDiffusion - Class 9/toys_model/
 
-# Duplicate downloaded spec PDF
+# Duplicate downloaded spec PDF & intermediate TeX output
 Project/mo433_project (1).pdf
+Project/report/main.pdf
