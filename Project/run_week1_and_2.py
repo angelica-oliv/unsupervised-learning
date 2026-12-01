@@ -60,9 +60,9 @@ def benchmark_throughput(train_images: torch.Tensor, teacher, device: torch.devi
     """Measures throughput (img/s) of every pipeline component with CUDA & MPS synchronization."""
     print("\n[Step 5/5] Running Throughput Benchmark...", flush=True)
 
-    # (i-a) CPU DataLoader with 2-view augmentation
+    # (i-a) CPU DataLoader with 2-view augmentation (spawn avoids Linux fork deadlocks after OpenMP)
     cpu_ds = UnlabeledTwoViewDataset(train_images[:2560], img_size=64)
-    cpu_loader = DataLoader(cpu_ds, batch_size=batch_size, shuffle=True, num_workers=2)
+    cpu_loader = DataLoader(cpu_ds, batch_size=batch_size, shuffle=True, num_workers=2, multiprocessing_context="spawn")
     t0 = time.perf_counter()
     n_imgs = 0
     for v1, v2 in cpu_loader:

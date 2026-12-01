@@ -58,7 +58,7 @@ def extract_features(
     for images, labels in loader:
         images = images.to(device)
         out = model(images)
-        feats_list.append(out.detach().cpu().numpy())
+        feats_list.append(out.detach().cpu().numpy().copy())
         labels_list.append(labels.detach().cpu().numpy() if torch.is_tensor(labels) else np.asarray(labels))
 
     feats = np.concatenate(feats_list, axis=0)
