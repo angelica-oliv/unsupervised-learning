@@ -10,14 +10,15 @@
     "ablation_50pct": 10800
   },
   "svm_frozen_hparams": {
+    "source_tag": "rowB_data100_small_seed42",
+    "source_feat_sha256": "6993226f9ee8d47f",
+    "n_features": 160,
     "linear_C": 1.0,
     "linear_cv_acc": 0.80038,
     "rbf_C": 10.0,
     "rbf_gamma": "scale",
     "rbf_cv_acc": 0.80787,
-    "cv_samples": 8000,
-    "source_tag": "rowB_data100_small_seed42",
-    "n_features": 160
+    "cv_samples": 8000
   },
   "profiles": {
     "S_small": {

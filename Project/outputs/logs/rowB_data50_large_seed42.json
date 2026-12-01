@@ -6,6 +6,8 @@
   "num_unlabeled": 10800,
   "epochs": 20,
   "batch_size": 128,
+  "lr": 0.001,
+  "weight_decay": 0.0001,
   "steps_per_epoch": 84,
   "total_steps": 1680,
   "total_seconds": 1413.78,

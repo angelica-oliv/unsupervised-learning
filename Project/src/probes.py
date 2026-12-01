@@ -10,6 +10,7 @@ Implements Section 3.6 & 3.7 with strict fairness:
    test features), and 2D t-SNE & UMAP projections with identical parameters across encoders.
 """
 
+import hashlib
 import json
 import os
 import warnings
@@ -18,6 +19,7 @@ import numpy as np
 import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader
+from threadpoolctl import threadpool_limits
 from sklearn.preprocessing import StandardScaler
 from sklearn.neighbors import KNeighborsClassifier
 from sklearn.svm import LinearSVC, SVC
@@ -108,14 +110,17 @@ def tune_svm_hyperparameters(
     force: bool = False,
 ) -> Dict:
     """Selects LinearSVC (C) and RBF SVC (C, gamma) ONCE via 5-fold CV within the training split
-    on Row B at 100% labels, validating cache metadata before reuse.
+    on Row B at 100% labels, validating feature SHA-256 and metadata before reuse.
     """
+    feat_sha256 = hashlib.sha256(np.ascontiguousarray(X_train_raw).tobytes()).hexdigest()[:16]
     if not force and os.path.exists(save_path):
         with open(save_path, "r") as f:
             cached = json.load(f)
-        if cached.get("n_features", X_train_raw.shape[1]) == X_train_raw.shape[1] and cached.get("source_tag", source_tag) == source_tag:
-            cached.setdefault("source_tag", source_tag)
-            cached.setdefault("n_features", int(X_train_raw.shape[1]))
+        if (
+            cached.get("n_features") == X_train_raw.shape[1]
+            and cached.get("source_tag") == source_tag
+            and cached.get("source_feat_sha256") == feat_sha256
+        ):
             return cached
 
     if len(y_train) > max_cv_samples:
@@ -163,6 +168,7 @@ def tune_svm_hyperparameters(
 
     result = {
         "source_tag": source_tag,
+        "source_feat_sha256": feat_sha256,
         "n_features": int(X_train_raw.shape[1]),
         "linear_C": best_lin_c,
         "linear_cv_acc": round(best_lin_score, 5),
@@ -273,8 +279,9 @@ def evaluate_kmeans(
 ) -> Dict[str, float]:
     """Unsupervised k-Means clustering on L2-normalized test embeddings, scored with NMI & ARI."""
     norm_emb = l2_normalize(embeddings)
-    kmeans = KMeans(n_clusters=n_clusters, n_init=10, random_state=random_state)
-    cluster_preds = kmeans.fit_predict(norm_emb)
+    with threadpool_limits(limits=1):
+        kmeans = KMeans(n_clusters=n_clusters, n_init=10, random_state=random_state)
+        cluster_preds = kmeans.fit_predict(norm_emb)
     return {
         "nmi": float(normalized_mutual_info_score(true_labels, cluster_preds)),
         "ari": float(adjusted_rand_score(true_labels, cluster_preds)),

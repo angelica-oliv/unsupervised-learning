@@ -20,6 +20,7 @@ import json
 import os
 import numpy as np
 from joblib import Parallel, delayed
+from threadpoolctl import threadpool_limits
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -56,55 +57,56 @@ def load_cached_npz(tag: str):
 
 
 def probe_single_tag(tag: str, subsets: dict, svm_hparams: dict) -> tuple:
-    X_train_raw, y_train, X_test_raw, y_test = load_cached_npz(tag)
-    fractions = [0.01, 0.10, 0.50, 1.00]
-    res_by_frac = {}
-    non_converged = 0
+    with threadpool_limits(limits=1):
+        X_train_raw, y_train, X_test_raw, y_test = load_cached_npz(tag)
+        fractions = [0.01, 0.10, 0.50, 1.00]
+        res_by_frac = {}
+        non_converged = 0
 
-    for frac in fractions:
-        draws = [0] if frac == 1.0 else [0, 1, 2]
-        knn_draws, lin_draws, rbf_draws = [], [], []
-        for d in draws:
-            idx = subsets[(frac, d)]
-            X_tr_sub = X_train_raw[idx]
-            y_tr_sub = y_train[idx]
+        for frac in fractions:
+            draws = [0] if frac == 1.0 else [0, 1, 2]
+            knn_draws, lin_draws, rbf_draws = [], [], []
+            for d in draws:
+                idx = subsets[(frac, d)]
+                X_tr_sub = X_train_raw[idx]
+                y_tr_sub = y_train[idx]
 
-            knn_acc = evaluate_knn(X_tr_sub, y_tr_sub, X_test_raw, y_test, num_classes=10) * 100.0
-            X_tr_sc, X_te_sc = preprocess_features(X_tr_sub, X_test_raw)
-            lin_acc_raw, converged = evaluate_linear_svm_with_status(
-                X_tr_sc, y_tr_sub, X_te_sc, y_test, C=svm_hparams["linear_C"]
-            )
-            if not converged:
-                non_converged += 1
-            lin_acc = lin_acc_raw * 100.0
-            rbf_acc = evaluate_rbf_svm(
-                X_tr_sc, y_tr_sub, X_te_sc, y_test,
-                C=svm_hparams["rbf_C"], gamma=svm_hparams["rbf_gamma"], max_train_samples=10000
-            ) * 100.0
+                knn_acc = evaluate_knn(X_tr_sub, y_tr_sub, X_test_raw, y_test, num_classes=10) * 100.0
+                X_tr_sc, X_te_sc = preprocess_features(X_tr_sub, X_test_raw)
+                lin_acc_raw, converged = evaluate_linear_svm_with_status(
+                    X_tr_sc, y_tr_sub, X_te_sc, y_test, C=svm_hparams["linear_C"]
+                )
+                if not converged:
+                    non_converged += 1
+                lin_acc = lin_acc_raw * 100.0
+                rbf_acc = evaluate_rbf_svm(
+                    X_tr_sc, y_tr_sub, X_te_sc, y_test,
+                    C=svm_hparams["rbf_C"], gamma=svm_hparams["rbf_gamma"], max_train_samples=10000
+                ) * 100.0
 
-            knn_draws.append(knn_acc)
-            lin_draws.append(lin_acc)
-            rbf_draws.append(rbf_acc)
+                knn_draws.append(knn_acc)
+                lin_draws.append(lin_acc)
+                rbf_draws.append(rbf_acc)
 
-        res_by_frac[str(frac)] = {
-            "knn_draws": [round(v, 3) for v in knn_draws],
-            "lin_draws": [round(v, 3) for v in lin_draws],
-            "rbf_draws": [round(v, 3) for v in rbf_draws],
-            "knn_mean": round(float(np.mean(knn_draws)), 2),
-            "lin_mean": round(float(np.mean(lin_draws)), 2),
-            "rbf_mean": round(float(np.mean(rbf_draws)), 2),
+            res_by_frac[str(frac)] = {
+                "knn_draws": [round(v, 3) for v in knn_draws],
+                "lin_draws": [round(v, 3) for v in lin_draws],
+                "rbf_draws": [round(v, 3) for v in rbf_draws],
+                "knn_mean": round(float(np.mean(knn_draws)), 2),
+                "lin_mean": round(float(np.mean(lin_draws)), 2),
+                "rbf_mean": round(float(np.mean(rbf_draws)), 2),
+            }
+
+        km = evaluate_kmeans(X_test_raw, y_test, n_clusters=10)
+        std_info = check_embedding_std(X_test_raw)
+        return tag, {
+            "fractions": res_by_frac,
+            "kmeans_nmi": round(km["nmi"], 4),
+            "kmeans_ari": round(km["ari"], 4),
+            "embed_std": round(std_info["mean_std"], 5),
+            "is_collapsed": std_info["is_collapsed"],
+            "non_converged_linear_svm_fits": non_converged,
         }
-
-    km = evaluate_kmeans(X_test_raw, y_test, n_clusters=10)
-    std_info = check_embedding_std(X_test_raw)
-    return tag, {
-        "fractions": res_by_frac,
-        "kmeans_nmi": round(km["nmi"], 4),
-        "kmeans_ari": round(km["ari"], 4),
-        "embed_std": round(std_info["mean_std"], 5),
-        "is_collapsed": std_info["is_collapsed"],
-        "non_converged_linear_svm_fits": non_converged,
-    }
 
 
 def aggregate_across_seeds(seed_runs: dict) -> dict:

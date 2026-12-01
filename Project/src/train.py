@@ -10,6 +10,7 @@ Strict Budget Matching:
 """
 
 import json
+import math
 import os
 import time
 from typing import Tuple
@@ -29,13 +30,16 @@ from src.models import (
 from src.utils import set_seed, sync_device
 
 
+_LEGACY_DEFAULTS = {"lr": 1e-3, "weight_decay": 1e-4}
+
+
 def _checkpoint_matches_config(
     ckpt_path: str,
     log_path: str,
     expected: dict,
     force: bool = False,
 ) -> bool:
-    """Validates that both checkpoint and log exist and match the requested training hyperparameters."""
+    """Validates that both checkpoint and log exist and match all requested training hyperparameters."""
     if force or ckpt_path is None or not os.path.exists(ckpt_path):
         return False
     if log_path is None or not os.path.exists(log_path):
@@ -48,9 +52,16 @@ def _checkpoint_matches_config(
 
     for key, val in expected.items():
         if key not in meta:
-            # Backward-compatible with existing logs that did not store lr/weight_decay when default was used
+            if key not in _LEGACY_DEFAULTS:
+                return False
+            if not math.isclose(float(val), _LEGACY_DEFAULTS[key], rel_tol=1e-9, abs_tol=1e-12):
+                return False
             continue
-        if meta[key] != val:
+        logged_val = meta[key]
+        if isinstance(val, float) and isinstance(logged_val, (int, float)):
+            if not math.isclose(float(logged_val), val, rel_tol=1e-9, abs_tol=1e-12):
+                return False
+        elif logged_val != val:
             return False
     return True
 
