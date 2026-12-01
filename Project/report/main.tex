@@ -4,7 +4,7 @@
 \usepackage[T1]{fontenc}
 \usepackage[brazilian]{babel}
 \usepackage{mathptmx}
-\usepackage[top=2.0cm,bottom=2.0cm,left=1.65cm,right=1.65cm,columnsep=0.65cm]{geometry}
+\usepackage[top=1.95cm,bottom=1.95cm,left=1.65cm,right=1.65cm,columnsep=0.65cm]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
@@ -95,7 +95,7 @@ Rodamos todos os treinos na GPU integrada de um \textbf{Apple M3 Pro} (\texttt{m
 
 \textbf{Linha D (Professor Congelado).} Checkpoint público \texttt{dino\_vits16}~\cite{caron2021dino} congelado em \texttt{eval()} (\texttt{no\_grad}, \texttt{fp16}), usando o token \texttt{[CLS]} ($d_T=384$). Na checagem inicial de sanidade, obteve desvio-padrão médio por dimensão L2 de $0,03824$, NMI de $0,7477$ no $k$-means e $94,72\%$ no $k$-NN.
 
-\textbf{Sementes, Sondas e Convenção de Desvio-Padrão.} Treinamos B e C (e inicializamos A) com \textbf{3 sementes} (\texttt{42, 43, 44}) em $S_{\text{small}}$ e \textbf{2 sementes} (\texttt{42, 43}) em $S_{\text{large}}$. Nas SVMs, os vetores são normalizados em L2 e padronizados por um \texttt{StandardScaler} ajustado apenas no subconjunto de treino avaliado (\texttt{max\_iter=5000}, registrando $16$ avisos de convergência em $240$ ajustes nas subamostras maiores de $S_{\text{large}}$ em A e B); no $k$-NN por cosseno, aplicamos apenas a normalização L2 (sem \texttt{StandardScaler}, que alteraria os ângulos) e $k=\min(20, \min_c n_c)$, isto é, $k=16$ em 1\% de rótulos e $k=20$ nas demais frações. Escolhemos $C_{\text{lin}}=1,0$ e $(C_{\text{rbf}}=10,0, \gamma=\text{``scale''})$ uma única vez por validação cruzada de 5 dobras no treino da Linha B ($S_{\text{small}}$, \texttt{seed=42}, 100\% de rótulos) e congelamos esses valores para todos os codificadores. Sempre que $n_{\text{treino}} > 10.000$ -- o que ocorre tanto em 50\% ($10.800$) quanto em 100\% ($21.600$) dos rótulos --, a SVM RBF usa uma subamostra estratificada fixa de $10.000$ exemplos de treino. Reportamos média $\pm$ desvio-padrão amostral (\texttt{ddof=1}) sobre todas as execuções combinadas $(\text{semente} \times \text{sorteio de rótulos})$, isto é, 9 valores em $S_{\text{small}}$ e 6 em $S_{\text{large}}$ nas frações $<100\%$, e 3 ou 2 valores em 100\%.
+\textbf{Sementes, Sondas e Convenção de Desvio-Padrão.} Treinamos B e C (e inicializamos A) com \textbf{3 sementes} (\texttt{42, 43, 44}) em $S_{\text{small}}$ e \textbf{2 sementes} (\texttt{42, 43}) em $S_{\text{large}}$. Nas SVMs, os vetores são normalizados em L2 e padronizados por um \texttt{StandardScaler} ajustado apenas no subconjunto de treino avaliado (\texttt{max\_iter=5000}, registrando $16$ avisos de convergência nos $260$ ajustes totais do estudo, todos restritos aos $60$ ajustes de $S_{\text{large}}$ nas Linhas A e B); no $k$-NN por cosseno, aplicamos apenas a normalização L2 (sem \texttt{StandardScaler}, que alteraria os ângulos) e $k=\min(20, \min_c n_c)$, isto é, $k=16$ em 1\% de rótulos e $k=20$ nas demais frações. Escolhemos $C_{\text{lin}}=1,0$ e $(C_{\text{rbf}}=10,0, \gamma=\text{``scale''})$ uma única vez por validação cruzada de 5 dobras no treino da Linha B ($S_{\text{small}}$, \texttt{seed=42}, 100\% de rótulos) e congelamos esses valores para todos os codificadores. Sempre que $n_{\text{treino}} > 10.000$ -- o que ocorre tanto em 50\% ($10.800$) quanto em 100\% ($21.600$) dos rótulos --, a SVM RBF usa uma subamostra estratificada fixa de $10.000$ exemplos de treino. Reportamos média $\pm$ desvio-padrão amostral (\texttt{ddof=1}) sobre todas as execuções combinadas $(\text{semente} \times \text{sorteio de rótulos})$, isto é, 9 valores em $S_{\text{small}}$ e 6 em $S_{\text{large}}$ nas frações $<100\%$, e 3 ou 2 valores em 100\%.
 
 \section{Resultados Experimentais e Ablação}
 
@@ -159,7 +159,7 @@ Rodamos todos os treinos na GPU integrada de um \textbf{Apple M3 Pro} (\texttt{m
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.96\textwidth]{figs/curva_eficiencia_rotulos.pdf}
+\includegraphics[width=0.93\textwidth]{figs/curva_eficiencia_rotulos.pdf}
 \caption{Curvas de eficiência de rótulos (escala logarítmica no eixo horizontal vs.\ acurácia na SVM Linear) para $S_{\text{small}}$ (esquerda) e $S_{\text{large}}$ (direita). As faixas sombreadas indicam $\pm 1$ desvio-padrão amostral sobre sementes e sorteios de rótulos; no painel direito, marcadores individuais ($+$ e $\times$) exibem as duas sementes de $S_{\text{large}}$.}
 \label{fig:label_eff}
 \end{figure*}
@@ -170,14 +170,14 @@ A Tabela~\ref{tab:profiling} resume o perfil das arquiteturas, e a Tabela~\ref{t
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.98\textwidth]{figs/painel_tsne_4linhas.pdf}
+\includegraphics[width=0.95\textwidth]{figs/painel_tsne_4linhas.pdf}
 \caption{Painel comparativo de projeções 2D via t-SNE (\texttt{perplexity=30}, mesmos $2.000$ pontos de teste e semente fixa) para $S_{\text{small}}$ nas Linhas A, B e C e o Professor ViT-S/16 na Linha D.}
 \label{fig:tsne}
 \end{figure*}
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.95\textwidth]{figs/ganho_c_vs_b_parametros.pdf}
+\includegraphics[width=0.91\textwidth]{figs/ganho_c_vs_b_parametros.pdf}
 \caption{\textbf{Esquerda:} Ganho $(C - B)$ na SVM Linear vs.\ contagem de parâmetros do estudante (100\% dos dados não rotulados). \textbf{Direita:} Interação entre volume de dados não rotulados (50\% tracejado vs.\ 100\% contínuo) e tamanho do estudante nas frações de 10\% e 100\% de rótulos.}
 \label{fig:gap_ablation}
 \end{figure*}
@@ -228,7 +228,7 @@ Esperávamos que menos dados prejudicassem mais a Linha B do que a Linha C, aume
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{figs/convergencia_e_custo.pdf}
+\includegraphics[width=0.88\textwidth]{figs/convergencia_e_custo.pdf}
 \caption{Convergência relativa média da perda ao longo das 20 épocas (esquerda) e relação entre tempo local de treino no Apple M3 Pro e acurácia na SVM Linear a 100\% de rótulos (direita).}
 \label{fig:cost}
 \end{figure*}
@@ -239,9 +239,9 @@ Organizamos a análise em torno das seis questões centrais do estudo.
 
 \textbf{1. A destilação supera o treino direto? Muda com a fração de rótulos?} Com 20 épocas e B treinado por VICReg, C fica acima de B em todas as frações e nos dois tamanhos. As diferenças na SVM Linear ($+8,89$ a $+23,47$ p.p.) superam com folga o desvio-padrão amostral entre sementes e sorteios, que chega a $2,05\%$ na SVM Linear e $3,13\%$ no $k$-NN. O vencedor não se inverte até 100\% de rótulos, mas a vantagem cai quase pela metade entre 1\% e 100\% ($+23,47 \to +13,90$ p.p.\ em $S_{\text{small}}$; $+20,36 \to +8,89$ p.p.\ em $S_{\text{large}}$). Uma hipótese é que mais rótulos ajudem a SVM a ignorar direções ruidosas de B. Essa margem também reflete o uso do VICReg em B: um treino direto com objetivo mais forte, como o próprio DINO com \textit{multi-crop}, ou com mais épocas deve elevar B e diminuir (ou inverter) a distância para C.
 
-\textbf{2. Quanto do professor sobrevive à compressão ($C$ vs.\ $D$)?} Fora do ImageNet, $S_{\text{small}}$ retém $98,7\%$ da acurácia linear do professor ($95,52\%$ contra $96,80\%$) usando $19,8\times$ menos parâmetros, $19,4\times$ menos FLOPs e latência $11,2\times$ menor (\texttt{fp32} no estudante contra \texttt{fp16} no professor). Já $S_{\text{large}}$ retém $99,2\%$ na SVM Linear ($95,98\%$) e chega a $94,96\%$ no $k$-NN (contra $94,72\%$ do professor), com $5,0\times$ menos parâmetros e latência $4,3\times$ menor.
+\textbf{2. Quanto do professor sobrevive à compressão ($C$ vs.\ $D$)?} Fora do ImageNet, $S_{\text{small}}$ retém $98,7\%$ da acurácia linear do professor ($95,52\%$ contra $96,80\%$) usando $19,8\times$ menos parâmetros, $19,4\times$ menos FLOPs e latência $11,2\times$ menor (\texttt{fp32} no estudante contra \texttt{fp16} no professor). Já $S_{\text{large}}$ retém $99,2\%$ na SVM Linear ($95,98\%$) e chega a $94,96\%$ no $k$-NN (contra $94,72\%$ do professor), com $5,0\times$ menos parâmetros e latência $4,3\times$ menor. Cabe ressalvar que as dimensões dos vetores diferem entre os codificadores ($160$, $320$ e $384$), dando às sondas lineares e RBF capacidades ligeiramente distintas em cada linha ($1.610$, $3.210$ e $3.850$ pesos na SVM Linear de 10 classes); a retenção medida de $S_{\text{small}}$ frente ao professor D é, portanto, conservadora.
 
-\textbf{3. O desvio pelo professor valeu a pena em acurácia por GPU-hora?} No M3 Pro (Figura~\ref{fig:cost}), 20 épocas em 100\% dos dados custaram $0,361$ GPU-h em B ($21,7$ min) e $0,514$ GPU-h em C ($30,8$ min, sendo $21,4$ min no professor) para $S_{\text{small}}$; para $S_{\text{large}}$, custaram $0,778$ GPU-h em B ($46,7$ min) e $0,721$ GPU-h em C ($43,3$ min, com $21,3$ min no professor), pois B retropropaga duas vistas na rede larga e C apenas uma. Para o pré-treino do professor~\cite{caron2021dino}, o \texttt{README.md} do repositório oficial \texttt{facebookresearch/dino} informa $1,75$ dia em 8 V100 para 100 épocas ($336$ V100 GPU-h) e $2,6$ dias em 16 V100 para 300 épocas ($\approx 998$ V100 GPU-h). Já os arquivos \texttt{args.txt} e \texttt{dino\_deitsmall16\_pretrain\_log.txt} do checkpoint \texttt{dino\_vits16} mostram 800 épocas em 16 V100, o que dá $\approx 2.660$ V100 GPU-h por extrapolação linear das 300 épocas. Tomando o ganho sobre A na SVM Linear a 100\% de rótulos e ressalvando que somamos horas de V100 e de M3 Pro, B rende $17,05 / 0,361 \approx \mathbf{47,2}$ p.p./GPU-h em $S_{\text{small}}$ e $16,25 / 0,778 \approx \mathbf{20,9}$ p.p./GPU-h em $S_{\text{large}}$. Em C, somando as $2.660$ h estimadas do professor, a razão cai para $30,95 / (2.660 + 0,514) \approx \mathbf{0,012}$ p.p./GPU-h em $S_{\text{small}}$ ($\approx 0,031$ com $998$ h; $\approx 0,092$ com $336$ h) e $25,14 / (2.660 + 0,721) \approx \mathbf{0,009}$ p.p./GPU-h em $S_{\text{large}}$. Em resumo: pagando o pré-treino do professor, C perde por ordens de grandeza; reutilizando um checkpoint público (custo marginal zero), C ganha ($60,2$ e $34,9$ p.p./GPU-h local).
+\textbf{3. O desvio pelo professor valeu a pena em acurácia por GPU-hora?} No M3 Pro (Figura~\ref{fig:cost}), 20 épocas em 100\% dos dados custaram $0,361$ GPU-h em B ($21,7$ min) e $0,514$ GPU-h em C ($30,8$ min, sendo $21,4$ min atribuídos ao professor) para $S_{\text{small}}$; para $S_{\text{large}}$, custaram $0,778$ GPU-h em B ($46,7$ min) e $0,721$ GPU-h em C ($43,3$ min, com $21,3$ min no professor), pois B retropropaga duas vistas na rede larga e C apenas uma (nos logs originais do treino, a sincronização \texttt{mps} ocorria apenas após o \textit{forward} do professor, somando nessa parcela a aumentação enfileirada na GPU sem alterar o tempo total por execução). Para o pré-treino do professor~\cite{caron2021dino}, o \texttt{README.md} do repositório oficial \texttt{facebookresearch/dino} informa $1,75$ dia em 8 V100 para 100 épocas ($336$ V100 GPU-h) e $2,6$ dias em 16 V100 para 300 épocas ($\approx 998$ V100 GPU-h). Já os arquivos \texttt{args.txt} e \texttt{dino\_deitsmall16\_pretrain\_log.txt} do checkpoint \texttt{dino\_vits16} mostram 800 épocas em 16 V100, o que dá $\approx 2.660$ V100 GPU-h por extrapolação linear das 300 épocas. Tomando o ganho sobre A na SVM Linear a 100\% de rótulos e ressalvando que somamos horas de V100 e de M3 Pro, B rende $17,05 / 0,361 \approx \mathbf{47,2}$ p.p./GPU-h em $S_{\text{small}}$ e $16,25 / 0,778 \approx \mathbf{20,9}$ p.p./GPU-h em $S_{\text{large}}$. Em C, somando as $2.660$ h estimadas do professor, a razão cai para $30,95 / (2.660 + 0,514) \approx \mathbf{0,012}$ p.p./GPU-h em $S_{\text{small}}$ ($\approx 0,031$ com $998$ h; $\approx 0,092$ com $336$ h) e $25,14 / (2.660 + 0,721) \approx \mathbf{0,009}$ p.p./GPU-h em $S_{\text{large}}$. Em resumo: pagando o pré-treino do professor, C perde por ordens de grandeza; reutilizando um checkpoint público (custo marginal zero), C ganha ($60,2$ e $34,9$ p.p./GPU-h local).
 
 \textbf{4. Os diagnósticos não supervisionados concordam com as sondas?} Nem sempre. Em $S_{\text{large}}$, a Linha B alcança $87,09\%$ na SVM Linear (acima da SVM RBF, $85,61\%$), mas fica com $\text{NMI}=0,3238$ no $k$-means, longe de C ($0,7428$) e D ($0,7477$), como mostra o t-SNE da Figura~\ref{fig:tsne}. Uma hipótese é que a regularização de variância e covariância do VICReg espalhe energia por todas as 320 dimensões, inclusive ruídos de brilho ou textura irrelevantes às classes; a SVM supervisionada reduz o peso dessas coordenadas, mas o $k$-means pesa todas as direções L2 por igual. O DINO, por usar centralização e \textit{sharpening} sobre saídas categóricas, tende a formar grupos mais compactos que C herda. Não testamos essa hipótese isoladamente.
 
