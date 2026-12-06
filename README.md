@@ -19,6 +19,8 @@ Investigação experimental controlada comparando **destilação não supervisio
 
 ## 📚 Notebooks das Aulas da Disciplina
 
+Os notebooks foram desenvolvidos com base no material das aulas do Prof. Dr. Alexandre X. Falcão, disponível no site da disciplina: [ic.unicamp.br/~afalcao/mo433](https://www.ic.unicamp.br/~afalcao/mo433/index.html).
+
 - `IntroductionToUnsupervisedLearning/` — Introdução ao Aprendizado Não Supervisionado
 - `ProbabilityDensityFunctions/` — Estimação de Funções de Densidade de Probabilidade
 - `DimReductionDataVisualization/` — Redução de Dimensionalidade e Visualização de Dados (PCA, t-SNE, UMAP)
